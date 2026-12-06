@@ -167,10 +167,33 @@ await page.keyboard.press("Control+Shift+N");
 await page.fill("[name=name]", "Windows Port");
 await page.waitForTimeout(300);
 const key = await page.inputValue("[name=key]");
+// Emoji picker: search, arrows, Enter.
+await page.click("[data-new-icon]");
+await page.keyboard.type("rocket");
+await page.screenshot({ path: `${out}/emoji-picker.png` });
+await page.keyboard.press("Enter");
+check("the emoji picker picks by search and Enter", (await page.inputValue("[name=icon]")) === "🚀");
 await page.click("button:has-text('Create')");
 await page.waitForTimeout(500);
 check(`new project (key ${key})`, (await page.textContent(".project-head .name")) === "Windows Port");
+const iconOf = async (name) =>
+  (await page.evaluate(() => window.__TAURI__.core.invoke("store", { method: "projects", args: { include_archived: true } }))).find((p) => p.name === name)?.icon;
+const made = { icon: await iconOf("Windows Port") };
+check("its icon is saved", made?.icon === "🚀");
 await page.screenshot({ path: `${out}/new-project.png` });
+// The sidebar's project icon opens the picker too; Recent shows the rocket; arrows move.
+await page.click(".project-head [data-action=pick-project-icon]");
+check("Recent remembers picked emoji", (await page.textContent("#emoji-picker .emoji-grid")).includes("🚀"));
+await page.click('#emoji-picker [data-emoji-group="Nature"]');
+await page.keyboard.press("ArrowRight");
+await page.keyboard.press("ArrowDown");
+const chosen = await page.getAttribute("#emoji-picker .emoji-grid .on", "data-emoji");
+await page.keyboard.press("Enter");
+await page.waitForTimeout(400);
+check(`arrows choose another emoji (${chosen})`, (await iconOf("Windows Port")) === chosen);
+await page.click(".project-head [data-action=pick-project-icon]");
+await page.keyboard.press("Escape");
+check("Esc closes the picker", await page.isHidden("#emoji-picker"));
 
   await page.close();
 }

@@ -2,6 +2,7 @@
 // sends every change through `store` (see src-tauri/src/commands.rs), then shows what came back.
 
 import { escapeHtml as e, renderMarkdown, toggleCheck } from "./markdown.js";
+import { EMOJI, EMOJI_GROUPS } from "./emoji.js";
 
 const tauri = window.__TAURI__;
 const invoke = tauri.core.invoke;
@@ -305,7 +306,7 @@ function renderSidebar() {
       .map((l) => `<div class="nav-item${S.filter.label === l.id && S.view === "board" ? " active" : ""}" data-label="${e(l.id)}"><span class="dot" style="background:${colorOf(l.color)}"></span><span>${e(l.name)}</span><span class="count">${S.tasks.filter((t) => t.label_ids.includes(l.id) && t.status !== "done").length || ""}</span></div>`)
       .join("");
     page.innerHTML = `
-      <div class="project-head" data-project-menu>${projectIcon(p)}<span class="name">${e(p.name)}</span>
+      <div class="project-head" data-project-menu><button type="button" class="icon-button" data-action="pick-project-icon" data-opens-picker title="Change the icon">${projectIcon(p)}</button><span class="name">${e(p.name)}</span>
         <button class="btn ghost icon small" data-action="search" title="Search (Ctrl+K)">${ICON.search}</button>
         <button class="btn ghost icon small" data-action="new-task" title="New work item (Ctrl+N)">${ICON.plus}</button>
       </div>
@@ -760,6 +761,120 @@ async function updateAction(what, button) {
   }
 }
 
+// ---------------------------------------------------------------- emoji picker (#4)
+
+const PICKER_COLUMNS = 9;
+let picker = null; // { onPick, current, group, query, index, list }
+
+function recentEmoji() {
+  try {
+    return JSON.parse(localStorage.getItem("recentEmoji") || "[]").filter((x) => typeof x === "string").slice(0, 18);
+  } catch {
+    return [];
+  }
+}
+
+/** The emoji to show: what matches the search (every word must start a word of an emoji's names), or a group. */
+function pickerList() {
+  const words = picker.query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length) {
+    const seen = new Set();
+    return EMOJI.filter((item) => {
+      const names = item.words.split(" ");
+      const match = words.every((word) => names.some((name) => name.startsWith(word)));
+      if (!match || seen.has(item.emoji)) return false;
+      seen.add(item.emoji);
+      return true;
+    }).map((item) => [item.emoji, item.words]);
+  }
+  if (picker.group === "Recent") {
+    return recentEmoji().map((emoji) => [emoji, EMOJI.find((item) => item.emoji === emoji)?.words ?? ""]);
+  }
+  return EMOJI.filter((item) => item.group === picker.group).map((item) => [item.emoji, item.words]);
+}
+
+function renderPicker() {
+  const node = $("#emoji-picker");
+  picker.list = pickerList();
+  picker.index = Math.max(0, Math.min(picker.index, picker.list.length - 1));
+  const groups = [["Recent", "🕘"], ...EMOJI_GROUPS.map((g) => [g.name, g.icon])];
+  $(".emoji-tabs", node).innerHTML = groups
+    .map(([name, icon]) => `<button type="button" class="${!picker.query && name === picker.group ? "on" : ""}" data-emoji-group="${e(name)}" title="${e(name)}">${icon}</button>`)
+    .join("");
+  const grid = $(".emoji-grid", node);
+  grid.innerHTML = picker.list.length
+    ? picker.list.map(([emoji, words], i) => `<button type="button" class="${i === picker.index ? "on" : ""}${emoji === picker.current ? " current" : ""}" data-emoji="${e(emoji)}" title="${e(words.split(" ").slice(0, 3).join(", "))}">${e(emoji)}</button>`).join("")
+    : `<p class="emoji-empty">${picker.group === "Recent" && !picker.query ? "Emoji you pick show here." : "No emoji found."}</p>`;
+  grid.querySelector(".on")?.scrollIntoView({ block: "nearest" });
+  const selected = picker.list[picker.index];
+  $(".emoji-name", node).textContent = selected ? selected[1].split(" ").slice(0, 3).join(", ") : "";
+}
+
+/** Opens the picker under `anchor`; `onPick` gets the chosen emoji, or "" for "No icon". */
+function openEmojiPicker(anchor, current, onPick) {
+  const node = $("#emoji-picker");
+  node.innerHTML = `<input class="field" data-emoji-search placeholder="Search emoji" autocomplete="off" spellcheck="false">
+    <div class="emoji-tabs"></div><div class="emoji-grid"></div>
+    <div class="emoji-foot"><span class="emoji-name"></span><button type="button" class="btn small" data-emoji-none>No icon</button></div>`;
+  picker = { onPick, current: current ?? "", group: recentEmoji().length ? "Recent" : EMOJI_GROUPS[0].name, query: "", index: 0, list: [] };
+  renderPicker();
+  node.hidden = false;
+  const rect = anchor.getBoundingClientRect();
+  node.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - node.offsetWidth - 8))}px`;
+  node.style.top = `${rect.bottom + node.offsetHeight + 8 > innerHeight ? Math.max(8, rect.top - node.offsetHeight - 4) : rect.bottom + 4}px`;
+  const search = $("[data-emoji-search]", node);
+  search.oninput = () => {
+    picker.query = search.value;
+    picker.index = 0;
+    renderPicker();
+  };
+  search.onkeydown = (event) => {
+    const moves = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: PICKER_COLUMNS, ArrowUp: -PICKER_COLUMNS };
+    if (event.key in moves && picker.list.length) {
+      event.preventDefault();
+      picker.index = Math.max(0, Math.min(picker.list.length - 1, picker.index + moves[event.key]));
+      renderPicker();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (picker.list[picker.index]) pickEmoji(picker.list[picker.index][0]);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeEmojiPicker();
+    }
+  };
+  node.onclick = (event) => {
+    const emoji = event.target.closest("[data-emoji]");
+    if (emoji) return pickEmoji(emoji.dataset.emoji);
+    if (event.target.closest("[data-emoji-none]")) return pickEmoji("");
+    const group = event.target.closest("[data-emoji-group]");
+    if (group) {
+      picker.group = group.dataset.emojiGroup;
+      picker.query = search.value = "";
+      picker.index = 0;
+      renderPicker();
+      search.focus();
+    }
+  };
+  search.focus();
+}
+
+function pickEmoji(emoji) {
+  const { onPick } = picker;
+  if (emoji) localStorage.setItem("recentEmoji", JSON.stringify([emoji, ...recentEmoji().filter((x) => x !== emoji)].slice(0, 18)));
+  closeEmojiPicker();
+  onPick(emoji);
+}
+
+function closeEmojiPicker() {
+  const node = $("#emoji-picker");
+  if (node.hidden) return false;
+  node.hidden = true;
+  node.innerHTML = "";
+  picker = null;
+  return true;
+}
+
 function openSettings(tab) {
   if (S.view !== "app-settings") S.backFromSettings = S.view;
   if (tab) S.settingsTab = tab;
@@ -784,7 +899,7 @@ function renderSettings(page, p) {
     <div style="max-width:620px">
     <label class="row"><span>Name</span><input class="field" data-project-field="name" value="${e(p.name)}"></label>
     <label class="row"><span>Key</span><input class="field" data-project-field="key" value="${e(p.key)}" style="max-width:120px;text-transform:uppercase"></label>
-    <label class="row"><span>Icon</span><input class="field" data-project-field="icon" value="${e(p.icon)}" placeholder="An emoji, like 🚀 (Win + .)" style="max-width:260px"></label>
+    <div class="row field-row"><span>Icon</span><button type="button" class="btn icon-pick" data-action="pick-project-icon" data-opens-picker title="Choose an emoji">${projectIcon(p, 22)}<span>Choose…</span></button></div>
     <label class="row"><span>Color</span><div class="swatches" data-project-color>${Object.keys(COLORS).filter((c) => c !== "gray").map((c) => `<span class="swatch${c === p.color ? " on" : ""}" data-color="${c}" style="background:${COLORS[c]}"></span>`).join("")}</div></label>
     <label class="row"><span>Theme</span><div style="display:flex;gap:6px;align-items:center" data-theme-colors>
       ${[0, 1, 2].map((i) => `<input type="color" data-theme-index="${i}" value="${e(theme[i] ?? colorOf(p.color))}" style="width:36px;height:28px;border:0;background:none;${i >= Math.max(theme.length, 1) + 1 ? "opacity:.35" : ""}" title="${i < theme.length ? "Theme color" : "Add a color"}">`).join("")}
@@ -1122,7 +1237,7 @@ async function newProjectDialog() {
   const box = openOverlay(`<form class="dialog"><h2>New Project</h2>
     <label class="row"><span>Name</span><input class="field" name="name" placeholder="Website" autocomplete="off"></label>
     <label class="row"><span>Key</span><input class="field" name="key" placeholder="WEB" style="max-width:120px;text-transform:uppercase" autocomplete="off"></label>
-    <label class="row"><span>Icon</span><input class="field" name="icon" placeholder="An emoji (Win + .)" style="max-width:200px"></label>
+    <div class="row field-row"><span>Icon</span><button type="button" class="btn icon-pick" data-new-icon data-opens-picker title="Choose an emoji"><span class="project-icon" style="width:22px;height:22px">📁</span><span>Choose…</span></button><input type="hidden" name="icon"></div>
     <label class="row"><span>Color</span><div class="swatches">${Object.keys(COLORS).filter((c) => c !== "gray").map((c, i) => `<span class="swatch${i === S.projects.length % 8 ? " on" : ""}" data-color="${c}" style="background:${COLORS[c]}"></span>`).join("")}</div></label>
     <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">Create</button></div></form>`);
   const name = $("[name=name]", box);
@@ -1134,6 +1249,13 @@ async function newProjectDialog() {
     key.value = name.value.trim() ? await api("suggest_project_key", { name: name.value }).catch(() => "") : "";
   };
   box.addEventListener("click", (event) => {
+    const iconButton = event.target.closest("[data-new-icon]");
+    if (iconButton) {
+      return openEmojiPicker(iconButton, $("[name=icon]", box).value, (icon) => {
+        $("[name=icon]", box).value = icon;
+        $(".project-icon", iconButton).textContent = icon || "📁";
+      });
+    }
     const swatch = event.target.closest("[data-color]");
     if (!swatch) return;
     box.querySelectorAll(".swatch").forEach((s) => s.classList.toggle("on", s === swatch));
@@ -1460,6 +1582,11 @@ function dateTime(millis) {
 document.addEventListener("click", async (event) => {
   const target = event.target;
   if (!target.closest("#menu")) closeMenu();
+  // By the event's path: the picker redraws what was clicked, which leaves the page.
+  const path = event.composedPath();
+  const inPicker = path.some((node) => node.id === "emoji-picker");
+  if (!inPicker && !path.some((node) => node.dataset?.opensPicker !== undefined)) closeEmojiPicker();
+  if (inPicker) return;
   if (target.id === "overlay") return closeOverlay();
 
   const link = target.closest("a[data-link]");
@@ -1569,6 +1696,11 @@ async function runAction(action, target, event) {
     }
     case "open-settings": return openSettings();
     case "terminal-update": return setTerminalCommand(true);
+    case "pick-project-icon": {
+      const p = project();
+      if (!p) return;
+      return openEmojiPicker(target.closest("[data-action]"), p.icon, (icon) => saveProject({ icon }));
+    }
     case "check-updates": return checkForUpdate(true);
     case "close-settings": return closeSettings();
     case "reset-sidebar":
@@ -1818,7 +1950,7 @@ document.addEventListener("keydown", (event) => {
   const typing = isTyping(event.target);
 
   if (key === "Escape") {
-    if (closeMenu() || closeOverlay()) return event.preventDefault();
+    if (closeEmojiPicker() || closeMenu() || closeOverlay()) return event.preventDefault();
     if (typing && event.target.closest("#panel")) {
       event.target.blur();
       return;
