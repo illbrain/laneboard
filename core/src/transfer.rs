@@ -248,6 +248,39 @@ fn lane_for(connection: &Connection, task: &TaskItem) -> Result<Lane, CoreError>
     Ok(fallback.clone())
 }
 
+/// Ids are what Laneboard and OpenBoard make (UUIDs): letters, digits, `-` and `_`. The window puts
+/// them into the page, so an import file can't bring anything else in one.
+pub(crate) fn valid_id(id: &str) -> bool {
+    (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Checks every `id`, `…_id`, and `…_ids` value in the file, wherever it is.
+fn check_ids(value: &serde_json::Value) -> Result<(), CoreError> {
+    use serde_json::Value;
+    match value {
+        Value::Object(fields) => {
+            for (key, field) in fields {
+                let ids: Vec<&Value> = match field {
+                    Value::Array(items) if key.ends_with("_ids") => items.iter().collect(),
+                    Value::String(_) if key == "id" || key.ends_with("_id") => vec![field],
+                    _ => Vec::new(),
+                };
+                for id in ids {
+                    // References may be empty: version 1 files have no lanes yet.
+                    let empty_reference = key != "id" && id.as_str() == Some("");
+                    if !empty_reference && !id.as_str().is_some_and(valid_id) {
+                        return Err(CoreError::import(format!("'{id}' is not a valid id ({key}).")));
+                    }
+                }
+                check_ids(field)?;
+            }
+            Ok(())
+        }
+        Value::Array(items) => items.iter().try_for_each(check_ids),
+        _ => Ok(()),
+    }
+}
+
 fn validate(file: &ExportFile) -> Result<(), CoreError> {
     // Files exported under the app's previous name still import.
     if file.format != FORMAT && file.format != crate::previous::EXPORT_FORMAT {
@@ -259,6 +292,7 @@ fn validate(file: &ExportFile) -> Result<(), CoreError> {
             file.version
         )));
     }
+    check_ids(&serde_json::to_value(file).map_err(|error| CoreError::import(error.to_string()))?)?;
     let mut project_ids = HashSet::new();
     for project in &file.projects {
         required_text(&project.name, "Project name").map_err(as_import_error)?;
@@ -498,5 +532,17 @@ mod tests {
         assert_eq!(target.lanes(chosen.id.clone()).unwrap().len(), source.lanes(chosen.id.clone()).unwrap().len());
         assert_eq!(summary.projects, 1);
         assert!(source.export_project_json("missing".into()).is_err());
+    }
+
+    #[test]
+    fn import_refuses_ids_that_could_carry_markup() {
+        let sample =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../samples/sample-data.json")).unwrap();
+        let mut file: serde_json::Value = serde_json::from_str(&sample).unwrap();
+        file["tasks"][0]["id"] = serde_json::json!("x\"><img src=x onerror=alert(1)>");
+        let store = ProjectStore::open(IN_MEMORY.into()).unwrap();
+        let error = store.import_json(file.to_string(), ImportMode::Replace).unwrap_err();
+        assert!(error.to_string().contains("not a valid id"), "{error}");
+        assert!(valid_id("4F0C2B1E-8D7A-4C55-9E21-0A1B2C3D4E5F") && !valid_id("") && !valid_id("a b"));
     }
 }

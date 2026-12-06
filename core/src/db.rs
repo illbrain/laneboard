@@ -449,8 +449,13 @@ pub(crate) fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
+/// Theme colors as read back: only `#RRGGBB` values, whatever a restored or older store holds.
 fn split_colors(joined: &str) -> Vec<String> {
-    joined.split(',').filter(|color| !color.is_empty()).map(str::to_string).collect()
+    joined
+        .split(',')
+        .filter(|color| color.len() == 7 && color.starts_with('#') && color[1..].chars().all(|c| c.is_ascii_hexdigit()))
+        .map(str::to_string)
+        .collect()
 }
 
 fn project_from_row(row: &Row) -> rusqlite::Result<Project> {

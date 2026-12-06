@@ -43,7 +43,12 @@ fn main() {
 
     let folder = path.parent().map(PathBuf::from).unwrap_or_default();
     let settings = Arc::new(settings::SettingsFile::load(&folder));
-    let state = commands::AppState { store: store.clone(), store_path: path, settings: settings.clone() };
+    let state = commands::AppState {
+        store: store.clone(),
+        store_path: path,
+        settings: settings.clone(),
+        chosen_import: Default::default(),
+    };
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -51,8 +56,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::store,
             commands::store_info,
-            commands::export_to_file,
-            commands::import_from_file,
+            commands::export_file,
+            commands::choose_import_file,
+            commands::import_chosen_file,
             commands::open_link,
             commands::open_backups_folder,
             commands::get_settings,

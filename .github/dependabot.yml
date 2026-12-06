@@ -1,0 +1,19 @@
+# Keeps dependencies current: Dependabot opens a pull request for each update, and CI checks it
+# like any other. Security fixes come at once; the rest weekly, grouped so they don't pile up.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories: [/core, /desktop/src-tauri, /desktop/preview]
+    schedule: { interval: weekly, day: monday }
+    labels: [dependencies]
+    groups:
+      rust-minor:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    labels: [dependencies]
+    groups:
+      actions:
+        patterns: ["*"]

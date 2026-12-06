@@ -16,6 +16,8 @@ pub struct AppState {
     pub store: Arc<ProjectStore>,
     pub store_path: PathBuf,
     pub settings: Arc<SettingsFile>,
+    /// The file the last import dialog picked.
+    pub chosen_import: std::sync::Mutex<Option<PathBuf>>,
 }
 
 #[tauri::command]
@@ -47,25 +49,73 @@ pub fn store_info(state: tauri::State<'_, AppState>) -> StoreInfo {
     StoreInfo { path: state.store_path.to_string_lossy().into_owned(), version: env!("CARGO_PKG_VERSION"), exe }
 }
 
-/// Writes every project, or one with `project_id`, to `path` as an export file.
+// Files are chosen in Rust's own dialogs, never named by the window: a script in the window can't
+// make Laneboard read or write a file the user didn't pick.
+
+/// Asks where to save, then writes every project, or the one with `project_id`, as an export file.
+/// Returns whether it was saved (false when the dialog was cancelled).
 #[tauri::command]
-pub fn export_to_file(
+pub async fn export_file(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
-    path: String,
     project_id: Option<String>,
-) -> Result<(), String> {
+    suggested_name: String,
+) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let name: String = suggested_name.chars().filter(|c| !r#"<>:"/\|?*"#.contains(*c) && !c.is_control()).collect();
+    let Some(path) = app
+        .dialog()
+        .file()
+        .set_file_name(if name.trim().is_empty() { "Laneboard.json" } else { name.trim() })
+        .add_filter("Laneboard export", &["json"])
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let path = path.into_path().map_err(|error| error.to_string())?;
     let json = match project_id {
         Some(id) => state.store.export_project_json(id),
         None => state.store.export_json(),
     }
     .map_err(|error| error.to_string())?;
-    std::fs::write(&path, json).map_err(|error| format!("Couldn't write {path}: {error}"))
+    std::fs::write(&path, json).map_err(|error| format!("Couldn't write {}: {error}", path.display()))?;
+    Ok(true)
 }
 
+/// Asks for an export file to import and remembers it for `import_chosen_file`. Returns its file
+/// name, or nothing when the dialog was cancelled.
 #[tauri::command]
-pub fn import_from_file(state: tauri::State<'_, AppState>, path: String, mode: ImportMode) -> Reply {
-    let json = std::fs::read_to_string(&path).map_err(|error| format!("Couldn't read {path}: {error}"))?;
-    reply(state.store.import_json(json, mode))
+pub async fn choose_import_file(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(path) = app.dialog().file().add_filter("Laneboard export", &["json"]).blocking_pick_file() else {
+        return Ok(None);
+    };
+    let path = path.into_path().map_err(|error| error.to_string())?;
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned());
+    *state.chosen_import.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(path);
+    Ok(name)
+}
+
+/// Imports the file `choose_import_file` picked, once.
+#[tauri::command]
+pub fn import_chosen_file(state: tauri::State<'_, AppState>, mode: ImportMode) -> Reply {
+    let path = state.chosen_import.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+    let path = path.ok_or("Choose a file to import first.")?;
+    reply(state.store.import_json(read_export(&path)?, mode))
+}
+
+/// Export files are small; anything much bigger isn't one, and reading it whole would hang.
+pub const MAX_IMPORT_BYTES: u64 = 64 * 1024 * 1024;
+
+pub fn read_export(path: &std::path::Path) -> Result<String, String> {
+    let size = std::fs::metadata(path).map_err(|error| format!("Couldn't read {}: {error}", path.display()))?.len();
+    if size > MAX_IMPORT_BYTES {
+        return Err(format!("{} is too big for an export file.", path.display()));
+    }
+    std::fs::read_to_string(path).map_err(|error| format!("Couldn't read {}: {error}", path.display()))
 }
 
 /// Shows the backups folder in Explorer, making it first if there are no backups yet.

@@ -1109,6 +1109,16 @@ mod tests {
 
         assert!(store.restore_backup("Laneboard 2020-01-01.sqlite".into()).is_err());
         assert!(store.restore_backup("../store.sqlite".into()).is_err());
+
+        // A backup carrying a trigger (which would run inside the store) is refused.
+        let tampered = store.back_up_now().unwrap();
+        let path = dir.join("Backups").join(&tampered.name);
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch("CREATE TRIGGER wipe AFTER INSERT ON task BEGIN DELETE FROM project; END;")
+            .unwrap();
+        let error = store.restore_backup(tampered.name).unwrap_err();
+        assert!(error.to_string().contains("isn't restored"), "{error}");
         drop(store);
         std::fs::remove_dir_all(dir).unwrap();
     }
