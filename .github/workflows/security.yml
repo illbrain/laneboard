@@ -1,0 +1,54 @@
+# Security checks. `audit` fails when a Rust dependency in any lockfile has a known vulnerability
+# (RustSec advisories), is unsound, or was yanked, on every pull request and every Monday, so new
+# advisories show up even when nothing changed; "unmaintained" only warns (Tauri brings some).
+# `codeql` scans the window's JavaScript, the workflows, and the Rust code for security bugs; its
+# findings show under Security > Code scanning.
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+        with:
+          tool: cargo-audit
+      - name: Audit core, app, and preview
+        run: |
+          status=0
+          for lock in core/Cargo.lock desktop/src-tauri/Cargo.lock desktop/preview/Cargo.lock; do
+            echo "::group::$lock"
+            cargo audit --file "$lock" --deny unsound --deny yanked || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+
+  codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions, rust]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          category: /language:${{ matrix.language }}
