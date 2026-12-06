@@ -15,11 +15,14 @@ pub struct Settings {
     pub automatic_backups: bool,
     /// Ask GitHub for a newer release when the app starts (#7).
     pub check_for_updates: bool,
+    /// The folder Laneboard put on the user PATH, to find its entry again if the exe moves. Only
+    /// `set_terminal_command` changes it.
+    pub terminal_folder: Option<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { automatic_backups: true, check_for_updates: true }
+        Self { automatic_backups: true, check_for_updates: true, terminal_folder: None }
     }
 }
 

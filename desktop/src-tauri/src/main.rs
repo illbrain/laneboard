@@ -10,6 +10,7 @@
 mod commands;
 mod dispatch;
 mod settings;
+mod user_path;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -63,6 +64,8 @@ fn main() {
             commands::open_backups_folder,
             commands::get_settings,
             commands::set_settings,
+            commands::terminal_command,
+            commands::set_terminal_command,
         ])
         .setup(move |app| {
             watch_store(app.handle().clone(), store, settings);

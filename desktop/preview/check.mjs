@@ -127,6 +127,11 @@ await page.waitForTimeout(200);
 const saved = await page.evaluate(() => window.__TAURI__.core.invoke("get_settings"));
 check("automatic backups can be turned off", saved.automatic_backups === false);
 await page.check('[data-setting="automatic_backups"]');
+await page.click("[data-settings-tab=agents]");
+await page.check("[data-terminal]");
+check("the laneboard command can be put on the PATH", await page.isChecked("[data-terminal]"));
+await page.uncheck("[data-terminal]");
+await page.click("[data-settings-tab=data]");
 await page.screenshot({ path: `${out}/settings.png` });
 
 // Backups: make one, change the data through the command, restore, and the change is gone.

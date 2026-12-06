@@ -71,7 +71,8 @@ Laneboard.exe add WEB "Fix the header" --priority high --label Bug
 Laneboard.exe mcp
 ```
 
-Put its folder on your PATH and `laneboard tasks WEB` works too. To give Claude Code the MCP
+Turn on **Settings › Agents › Use laneboard in terminals** (it adds the app's folder to your
+own PATH, no admin rights) and `laneboard tasks WEB` works in any new terminal. To give Claude Code the MCP
 server:
 
 ```
