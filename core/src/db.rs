@@ -39,7 +39,7 @@ const TASK_COLUMNS: &str = "t.id, t.project_id, t.lane_id, t.title, t.notes, t.s
      t.kind, t.cycle_id, t.module_id, t.archived_at";
 
 pub(crate) fn prepare(conn: &Connection) -> Result<(), CoreError> {
-    // The app and the `openboard` command can write at once; wait for the other instead of failing.
+    // The app and the `laneboard` command can write at once; wait for the other instead of failing.
     // A 512 KB page cache instead of SQLite's 2 MB: a store is small, and the system's file cache
     // holds the rest.
     conn.execute_batch(
@@ -49,7 +49,7 @@ pub(crate) fn prepare(conn: &Connection) -> Result<(), CoreError> {
     let applied = usize::try_from(applied).unwrap_or(usize::MAX);
     if applied > MIGRATIONS.len() {
         return Err(CoreError::Storage {
-            message: format!("The data file was written by a newer OpenBoard (schema {applied})."),
+            message: format!("The data file was written by a newer Laneboard (schema {applied})."),
         });
     }
     for (index, migrate) in MIGRATIONS.iter().enumerate().skip(applied) {

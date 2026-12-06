@@ -2,13 +2,13 @@
   <img src="desktop/src-tauri/icons/icon.png" alt="" width="96" height="96">
 </p>
 
-<h1 align="center">OpenBoard for Windows</h1>
+<h1 align="center">Laneboard for Windows</h1>
 
 <p align="center"><b>Plan. Organize. Execute.</b><br>
 A small project manager for one person, on your PC, with room for your AI agents.</p>
 
 <p align="center">
-  <a href="https://github.com/illbrain/openboard/releases/latest/download/OpenBoard.exe">Download OpenBoard.exe</a> ·
+  <a href="https://github.com/illbrain/laneboard/releases/latest">Download</a> ·
   <a href="#build-from-source">Build from source</a>
 </p>
 
@@ -18,6 +18,9 @@ on your PC, and you can export it as JSON whenever you like.
 A Windows version of [OpenBoard for Mac](https://github.com/igorsyrbu/openboard) by igorsyrbu:
 the same Rust core and data format, with a new window built on [Tauri](https://tauri.app). Files
 exported on a Mac import here, and back.
+
+Laneboard was called OpenBoard for Windows until 0.1.0. Its data moves over by itself the first
+time Laneboard starts; the old folder stays as it was.
 
 ## Features
 
@@ -34,39 +37,39 @@ exported on a Mac import here, and back.
 - **Notes in Markdown:** headings, lists, checklists you tick in place, quotes, code, links.
 - **Ctrl+K** searches every project and runs any command.
 - **Export and import** as JSON, one project or all.
-- **Built for AI agents.** `OpenBoard.exe` is also a command and an MCP server, so Claude Code and
+- **Built for AI agents.** `Laneboard.exe` is also a command and an MCP server, so Claude Code and
   other agents can read and change your work items, with every change in the task's history.
   The window shows their changes within a second.
 
 ## Install
 
-Download `OpenBoard.exe` and start it. That's all: put it wherever you like, on a USB stick too.
+Download `Laneboard.exe` from the [latest release](https://github.com/illbrain/laneboard/releases/latest) and start it. That's all: put it wherever you like, on a USB stick too.
 
 It needs Microsoft Edge WebView2, which comes with Windows 11 and arrives with Windows Update on
-Windows 10. If it is missing, OpenBoard says so and offers the download page.
+Windows 10. If it is missing, Laneboard says so and offers the download page.
 
-Your data is in `%APPDATA%\OpenBoard\OpenBoard.sqlite`. Set `OPENBOARD_STORE` to use another file.
+Your data is in `%APPDATA%\Laneboard\Laneboard.sqlite`. Set `LANEBOARD_STORE` to use another file.
 
 ## Agents
 
-Started with arguments, `OpenBoard.exe` is the `openboard` command (it prints JSON):
+Started with arguments, `Laneboard.exe` is the `laneboard` command (it prints JSON):
 
 ```
-OpenBoard.exe projects
-OpenBoard.exe tasks WEB --status doing
-OpenBoard.exe add WEB "Fix the header" --priority high --label Bug
-OpenBoard.exe mcp
+Laneboard.exe projects
+Laneboard.exe tasks WEB --status doing
+Laneboard.exe add WEB "Fix the header" --priority high --label Bug
+Laneboard.exe mcp
 ```
 
-Put its folder on your PATH and `openboard tasks WEB` works too. To give Claude Code the MCP
+Put its folder on your PATH and `laneboard tasks WEB` works too. To give Claude Code the MCP
 server:
 
 ```
-claude mcp add openboard -- C:\path\to\OpenBoard.exe mcp
+claude mcp add laneboard -- C:\path\to\Laneboard.exe mcp
 ```
 
 Agents archive instead of deleting, so you can undo anything they do. The full guide is
-`OpenBoard.exe help`, or the first part of [AGENTS.md](AGENTS.md).
+`Laneboard.exe help`, or the first part of [AGENTS.md](AGENTS.md).
 
 ## Build from source
 
@@ -77,7 +80,7 @@ cd desktop\src-tauri
 cargo build --release
 ```
 
-The app is `desktop\src-tauri\target\release\OpenBoard.exe`. Tests: `cd core && cargo test`.
+The app is `desktop\src-tauri\target\release\Laneboard.exe`. Tests: `cd core && cargo test`.
 
 The code: `core/` is the Rust core with all rules and the data, `desktop/src-tauri/` the app,
 `desktop/ui/` the window in plain HTML, CSS, and JS. [AGENTS.md](AGENTS.md) maps it all, for

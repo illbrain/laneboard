@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the OpenBoard window may do: its own store commands, file dialogs for export and import, and opening links from notes.",
+  "description": "What the Laneboard window may do: its own store commands, file dialogs for export and import, and opening links from notes.",
   "windows": ["main"],
   "permissions": [
     "core:default",

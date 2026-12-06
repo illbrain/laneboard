@@ -1,10 +1,13 @@
-# Push a tag like v0.2.0 and this builds OpenBoard.exe on Windows (windows.yml, with the tag's
+# Push a tag like v0.2.0 and this builds Laneboard.exe on Windows (windows.yml, with the tag's
 # version), then publishes a GitHub release with notes written from the merged pull requests.
 #
 #   git tag v0.2.0 && git push origin v0.2.0
 #
-# The exe is attached twice: as OpenBoard.exe, which releases/latest/download/OpenBoard.exe always
-# points at, and zipped as OpenBoard-0.2.0-windows.zip.
+# A tag with a suffix, like v0.3.0-beta.1, makes a pre-release: for testing, and never what
+# releases/latest points at.
+#
+# The exe is attached twice: as Laneboard.exe, which releases/latest/download/Laneboard.exe always
+# points at, and zipped as Laneboard-0.2.0-windows.zip.
 name: Release
 
 on:
@@ -31,12 +34,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@v5
         with:
-          name: OpenBoard-windows
+          name: Laneboard-windows
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          zip "OpenBoard-$version-windows.zip" OpenBoard.exe
-          gh release create "$GITHUB_REF_NAME" OpenBoard.exe "OpenBoard-$version-windows.zip" \
-            --repo "$GITHUB_REPOSITORY" --title "OpenBoard $version" --generate-notes --verify-tag
+          zip "Laneboard-$version-windows.zip" Laneboard.exe
+          prerelease=()
+          [[ "$version" == *-* ]] && prerelease=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" Laneboard.exe "Laneboard-$version-windows.zip" \
+            --repo "$GITHUB_REPOSITORY" --title "Laneboard $version" --generate-notes --verify-tag "${prerelease[@]}"

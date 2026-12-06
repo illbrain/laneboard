@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "OpenBoard",
+  "productName": "Laneboard",
   "version": "0.1.0",
-  "identifier": "app.openboard.desktop",
+  "identifier": "app.laneboard.desktop",
   "build": {
     "frontendDist": "../ui"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "OpenBoard",
+        "title": "Laneboard",
         "width": 1280,
         "height": 820,
         "minWidth": 760,

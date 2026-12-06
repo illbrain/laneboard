@@ -1,6 +1,6 @@
-//! The `openboard` command: read and change OpenBoard work items from a shell or an agent.
-//! `OpenBoard.exe` calls [`run`] when started with arguments (`OpenBoard.exe mcp`);
-//! `src/bin/openboard.rs` is the same command for `cargo run` and tests.
+//! The `laneboard` command: read and change Laneboard work items from a shell or an agent.
+//! `Laneboard.exe` calls [`run`] when started with arguments (`Laneboard.exe mcp`);
+//! `src/bin/laneboard.rs` is the same command for `cargo run` and tests.
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -12,9 +12,7 @@ use crate::agent::{self, Command};
 
 /// Runs one command line (the arguments after the program name) and returns its exit status.
 pub fn run(mut args: Vec<String>) -> i32 {
-    let store_path = take_store_option(&mut args)
-        .or_else(|| std::env::var("OPENBOARD_STORE").ok().filter(|path| !path.is_empty()))
-        .unwrap_or_else(default_store);
+    let store_path = take_store_option(&mut args).or_else(store_from_environment).unwrap_or_else(default_store);
 
     let command = match agent::parse_command(&args) {
         Ok(command) => command,
@@ -30,7 +28,7 @@ pub fn run(mut args: Vec<String>) -> i32 {
     }
     // The app creates the store; an agent pointed at a missing file is most likely a typo.
     if !std::path::Path::new(&store_path).exists() {
-        return fail(&format!("No OpenBoard data at {store_path}. Open the app once, or pass --store <path>."));
+        return fail(&format!("No Laneboard data at {store_path}. Open the app once, or pass --store <path>."));
     }
     let store = match ProjectStore::open(store_path) {
         Ok(store) => store,
@@ -87,13 +85,20 @@ fn default_store() -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// Where the app keeps its data unless told otherwise (`--store`, `OPENBOARD_STORE`):
-/// `~/Library/Application Support/OpenBoard/` on macOS, `%APPDATA%\OpenBoard\` on Windows, and
-/// `$XDG_DATA_HOME/OpenBoard/` (or `~/.local/share/OpenBoard/`) elsewhere.
+/// The store named by `LANEBOARD_STORE`, or by `OPENBOARD_STORE` from before the app was renamed.
+pub fn store_from_environment() -> Option<String> {
+    ["LANEBOARD_STORE", "OPENBOARD_STORE"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok().filter(|path| !path.is_empty()))
+}
+
+/// Where the app keeps its data unless told otherwise (`--store`, `LANEBOARD_STORE`):
+/// `~/Library/Application Support/Laneboard/` on macOS, `%APPDATA%\Laneboard\` on Windows, and
+/// `$XDG_DATA_HOME/Laneboard/` (or `~/.local/share/Laneboard/`) elsewhere.
 pub fn default_store_path() -> PathBuf {
     data_folder(&|name| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from))
-        .join("OpenBoard")
-        .join("OpenBoard.sqlite")
+        .join("Laneboard")
+        .join("Laneboard.sqlite")
 }
 
 /// The folder that holds per-user app data, from the environment `var` reads.
@@ -109,7 +114,7 @@ fn data_folder(var: &dyn Fn(&str) -> Option<PathBuf>) -> PathBuf {
 }
 
 fn fail(message: &str) -> i32 {
-    eprintln!("openboard: {message}");
+    eprintln!("laneboard: {message}");
     1
 }
 

@@ -8,7 +8,7 @@ mod dispatch;
 
 use std::path::{Path, PathBuf};
 
-use openboard_core::{ImportMode, ProjectStore};
+use laneboard_core::{ImportMode, ProjectStore};
 use serde_json::{Map, Value, json};
 use tiny_http::{Header, Method, Response, Server};
 
@@ -41,7 +41,7 @@ window.__TAURI__ = {
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let store_path = args.next().expect("usage: openboard-preview <store> [port]");
+    let store_path = args.next().expect("usage: laneboard-preview <store> [port]");
     let port = args.next().unwrap_or_else(|| "1420".into());
     let ui = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui");
     let store = ProjectStore::open(store_path.clone()).expect("open store");
@@ -95,7 +95,7 @@ fn invoke(store: &ProjectStore, store_path: &str, command: &str, args: Map<Strin
             let inner = args.get("args").and_then(Value::as_object).cloned().unwrap_or_default();
             dispatch::call(store, &method, &dispatch::Args::new(inner))
         }
-        "store_info" => Ok(json!({ "path": store_path, "version": "preview", "exe": "C:\\Tools\\OpenBoard.exe" })),
+        "store_info" => Ok(json!({ "path": store_path, "version": "preview", "exe": "C:\\Tools\\Laneboard.exe" })),
         "__data_version" => dispatch::reply(store.data_version()),
         "export_to_file" => {
             let json = match args.get("projectId").and_then(Value::as_str) {

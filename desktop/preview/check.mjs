@@ -1,11 +1,11 @@
-// Checks the desktop window in a real browser against `openboard-preview`: clicks through the
-// everyday actions, confirms each through the `openboard` command, then takes light and dark
+// Checks the desktop window in a real browser against `laneboard-preview`: clicks through the
+// everyday actions, confirms each through the `laneboard` command, then takes light and dark
 // shots of every page. Needs Node and Playwright (`npm i playwright`).
 //
 //   cargo run -- /tmp/ob-check.sqlite &          (in desktop/preview, a store in /tmp)
 //   node check.mjs /tmp/ob-check.sqlite [shots]   (imports samples/sample-data.json first)
 //
-// CHROME=<path> picks the browser; OPENBOARD=<path> the command (default: core's debug build).
+// CHROME=<path> picks the browser; LANEBOARD=<path> the command (default: core's debug build).
 
 import { chromium } from "playwright";
 import { execFileSync } from "node:child_process";
@@ -14,10 +14,10 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const store = process.argv[2];
-const out = process.argv[3] ?? "/tmp/OpenBoard-desktop-shots";
+const out = process.argv[3] ?? "/tmp/Laneboard-desktop-shots";
 if (!store) throw new Error("usage: node check.mjs <store> [shots folder]");
 mkdirSync(out, { recursive: true });
-const command = process.env.OPENBOARD ?? `${root}core/target/debug/openboard`;
+const command = process.env.LANEBOARD ?? `${root}core/target/debug/laneboard`;
 const cli = (...args) => JSON.parse(execFileSync(command, ["--store", store, ...args]).toString());
 const base = "http://127.0.0.1:1420/";
 await fetch(`${base}invoke/import_from_file`, {

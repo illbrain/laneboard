@@ -1,5 +1,5 @@
 [package]
-name = "openboard-preview"
+name = "laneboard-preview"
 version = "0.1.0"
 edition = "2024"
 publish = false
@@ -7,7 +7,7 @@ license = "MIT"
 description = "Serves the desktop window's page to a plain browser, with the store behind it, to check the UI without Tauri"
 
 [dependencies]
-openboard-core = { path = "../../core" }
+laneboard-core = { path = "../../core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tiny_http = "0.12"

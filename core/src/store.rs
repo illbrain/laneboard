@@ -641,7 +641,7 @@ impl ProjectStore {
         db::task_changes(&self.connection(), Some(&task_id))
     }
 
-    /// Changes whenever another connection (the `openboard` command, an agent) commits to the store,
+    /// Changes whenever another connection (the `laneboard` command, an agent) commits to the store,
     /// so the app knows to reload. Its own writes don't change it.
     pub fn data_version(&self) -> Result<i64, CoreError> {
         Ok(self.connection().query_row("PRAGMA data_version", [], |row| row.get(0))?)
@@ -1003,7 +1003,7 @@ mod tests {
 
     #[test]
     fn data_survives_reopening_the_file() {
-        let dir = std::env::temp_dir().join(format!("openboard-test-{}", db::new_id()));
+        let dir = std::env::temp_dir().join(format!("laneboard-test-{}", db::new_id()));
         let path = dir.join("store.sqlite").to_string_lossy().into_owned();
         let task = {
             let store = ProjectStore::open(path.clone()).unwrap();
@@ -1020,7 +1020,7 @@ mod tests {
 
     #[test]
     fn upgrading_a_version_one_store_puts_tasks_in_matching_lanes() {
-        let dir = std::env::temp_dir().join(format!("openboard-test-{}", db::new_id()));
+        let dir = std::env::temp_dir().join(format!("laneboard-test-{}", db::new_id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("store.sqlite").to_string_lossy().into_owned();
         {
