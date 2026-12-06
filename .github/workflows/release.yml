@@ -47,6 +47,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/*.dmg --title "OpenBoard ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag
 
+  windows:
+    needs: dmg
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ github.ref_name }}
+
+  windows-assets:
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: OpenBoard-windows
+      # Attached as is (OpenBoard.exe, which releases/latest/download/OpenBoard.exe always points
+      # at) and zipped under the version's name.
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          zip "OpenBoard-$version-windows.zip" OpenBoard.exe
+          gh release upload "$GITHUB_REF_NAME" OpenBoard.exe "OpenBoard-$version-windows.zip" --repo "$GITHUB_REPOSITORY"
+
   site:
     needs: dmg
     uses: ./.github/workflows/pages.yml

@@ -1,0 +1,1660 @@
+// OpenBoard's window on Windows. All rules live in the Rust core; this file shows its data and
+// sends every change through `store` (see src-tauri/src/commands.rs), then shows what came back.
+
+import { escapeHtml as e, renderMarkdown, toggleCheck } from "./markdown.js";
+
+const tauri = window.__TAURI__;
+const invoke = tauri.core.invoke;
+
+// ---------------------------------------------------------------- store
+
+async function api(method, args = {}) {
+  try {
+    return await invoke("store", { method, args });
+  } catch (error) {
+    toast(String(error), true);
+    throw error;
+  }
+}
+
+// ---------------------------------------------------------------- constants
+
+const COLORS = {
+  indigo: "#5856d6", blue: "#007aff", teal: "#30b0c7", green: "#34c759", yellow: "#ffcc00",
+  orange: "#ff9500", red: "#ff3b30", pink: "#ff2d55", purple: "#af52de", gray: "#8e8e93",
+};
+const colorOf = (token) => COLORS[token] ?? (/^#[0-9a-f]{6}$/i.test(token ?? "") ? token : COLORS.indigo);
+
+const STATUSES = [
+  ["backlog", "Backlog"], ["todo", "To Do"], ["doing", "In Progress"], ["done", "Done"],
+];
+const STATUS_LABEL = Object.fromEntries(STATUSES);
+const PRIORITIES = [["urgent", "Urgent"], ["high", "High"], ["medium", "Medium"], ["low", "Low"], ["none", "No priority"]];
+const PRIORITY_LABEL = Object.fromEntries(PRIORITIES);
+const KINDS = [["task", "Task"], ["bug", "Bug"], ["feature", "Feature"], ["improvement", "Improvement"]];
+const KIND_LABEL = Object.fromEntries(KINDS);
+
+// The Mac app stores SF Symbol names; Windows has no SF Symbols, so the common ones show as emoji.
+const SYMBOL_EMOJI = {
+  hammer: "🔨", globe: "🌐", house: "🏠", graduationcap: "🎓", "doc.text": "📄", doc: "📄", folder: "📁",
+  star: "⭐", heart: "❤️", book: "📖", "books.vertical": "📚", cart: "🛒", briefcase: "💼", paintbrush: "🖌️",
+  paintpalette: "🎨", gamecontroller: "🎮", "music.note": "🎵", camera: "📷", leaf: "🍃", airplane: "✈️",
+  car: "🚗", lightbulb: "💡", flag: "🚩", bolt: "⚡", wrench: "🔧", "wrench.and.screwdriver": "🛠️", gear: "⚙️",
+  gearshape: "⚙️", person: "👤", "person.2": "👥", chart: "📈", "chart.bar": "📊", calendar: "📅", envelope: "✉️",
+  bubble: "💬", "bubble.left": "💬", terminal: "💻", laptopcomputer: "💻", desktopcomputer: "🖥️", sparkles: "✨",
+  cube: "🧊", shippingbox: "📦", tray: "📥", archivebox: "🗃️", checklist: "✅", "list.bullet": "📋",
+  dollarsign: "💲", banknote: "💵", "fork.knife": "🍴", cup: "☕", "figure.run": "🏃", dumbbell: "🏋️",
+  pawprint: "🐾", tree: "🌳", sun: "☀️", moon: "🌙", cloud: "☁️", rocket: "🚀", target: "🎯", trophy: "🏆",
+  ticket: "🎫", gift: "🎁", map: "🗺️", building: "🏢", "building.2": "🏢", stethoscope: "🩺", cross: "✚",
+  brain: "🧠", atom: "⚛️", flask: "⚗️", puzzlepiece: "🧩", film: "🎬", mic: "🎤", headphones: "🎧", pencil: "✏️",
+};
+
+function projectIcon(project, size = 22) {
+  const icon = (project?.icon ?? "").trim();
+  if (icon && /[^\x00-\x7f]/.test(icon)) return `<span class="project-icon" style="width:${size}px;height:${size}px">${e(icon)}</span>`;
+  const symbol = icon.replace(/\.(fill|circle|square)$/g, "").replace(/\.(fill|circle|square)$/g, "");
+  const emoji = SYMBOL_EMOJI[symbol] ?? SYMBOL_EMOJI[symbol.split(".")[0]];
+  if (emoji) return `<span class="project-icon" style="width:${size}px;height:${size}px">${emoji}</span>`;
+  if (!icon && project) return `<span class="project-icon" style="width:${size}px;height:${size}px">📁</span>`;
+  const letter = (project?.name ?? "?").trim().charAt(0).toUpperCase() || "?";
+  return `<span class="project-icon letter" style="width:${size}px;height:${size}px;background:${colorOf(project?.color)}">${e(letter)}</span>`;
+}
+
+// ---------------------------------------------------------------- icons
+
+const svg = (body, size = 16, extra = "") =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" ${extra}>${body}</svg>`;
+const ICON = {
+  board: svg('<rect x="2" y="2.5" width="3.5" height="11" rx="1"/><rect x="6.25" y="2.5" width="3.5" height="7" rx="1"/><rect x="10.5" y="2.5" width="3.5" height="9" rx="1"/>'),
+  list: svg('<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6" fill="currentColor"/><circle cx="2.6" cy="8" r=".6" fill="currentColor"/><circle cx="2.6" cy="12" r=".6" fill="currentColor"/>'),
+  module: svg('<path d="M8 1.8 13.5 4.6v6.8L8 14.2 2.5 11.4V4.6Z"/><path d="M2.5 4.6 8 7.4l5.5-2.8M8 7.4v6.8"/>'),
+  label: svg('<path d="M2 2.5h5.3l6.5 6.5-4.8 4.8L2.5 7.3Z"/><circle cx="5" cy="5.5" r="1" fill="currentColor"/>'),
+  archive: svg('<rect x="1.8" y="2.5" width="12.4" height="3" rx=".8"/><path d="M3 5.5v7.2c0 .5.4.8.8.8h8.4c.4 0 .8-.3.8-.8V5.5M6.5 8.5h3"/>'),
+  gear: svg('<circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v1.8M8 12.7v1.8M14.5 8h-1.8M3.3 8H1.5M12.6 3.4l-1.3 1.3M4.7 11.3l-1.3 1.3M12.6 12.6l-1.3-1.3M4.7 4.7 3.4 3.4"/>'),
+  plus: svg('<path d="M8 3v10M3 8h10"/>'),
+  search: svg('<circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/>'),
+  close: svg('<path d="m4 4 8 8M12 4l-8 8"/>'),
+  more: svg('<circle cx="3.5" cy="8" r=".9" fill="currentColor"/><circle cx="8" cy="8" r=".9" fill="currentColor"/><circle cx="12.5" cy="8" r=".9" fill="currentColor"/>'),
+  pin: svg('<path d="M9.5 2 14 6.5l-2 .8-2.6 2.6-.3 3L6.8 10.6 3 14.4M6.8 10.6 4.5 8.3l3-.3 2.6-2.6Z"/>'),
+  projects: svg('<rect x="2" y="2" width="5" height="5" rx="1.2"/><rect x="9" y="2" width="5" height="5" rx="1.2"/><rect x="2" y="9" width="5" height="5" rx="1.2"/><rect x="9" y="9" width="5" height="5" rx="1.2"/>'),
+  sidebar: svg('<rect x="1.8" y="2.5" width="12.4" height="11" rx="1.6"/><path d="M6 2.5v11"/>'),
+  overview: svg('<path d="M2.5 13.5V8M6.2 13.5V4.5M9.8 13.5V7M13.5 13.5V2.5"/>'),
+  chev: svg('<path d="m4.5 6 3.5 3.5L11.5 6"/>', 12, 'class="chev"'),
+  calendar: svg('<rect x="2" y="3" width="12" height="11" rx="1.6"/><path d="M2 6.5h12M5 1.8v2.4M11 1.8v2.4"/>', 12),
+  check: svg('<path d="m3.5 8.5 3 3 6-7"/>', 14),
+};
+
+function statusIcon(status, size = 14) {
+  const s = size;
+  switch (status) {
+    case "backlog": return svg('<circle cx="8" cy="8" r="5.6" stroke-dasharray="2 2.1"/>', s, 'style="color:var(--text-3)"');
+    case "todo": return svg('<circle cx="8" cy="8" r="5.6"/>', s, 'style="color:var(--text-2)"');
+    case "doing": return svg('<circle cx="8" cy="8" r="5.6"/><path d="M8 4.4a3.6 3.6 0 0 1 0 7.2Z" fill="currentColor" stroke="none"/>', s, 'style="color:#e8a400"');
+    default: return svg('<circle cx="8" cy="8" r="6.2" fill="currentColor" stroke="none"/><path d="m5.3 8.2 1.9 1.9 3.6-3.9" stroke="white" stroke-width="1.6"/>', s, 'style="color:#5e5ce6"');
+  }
+}
+function kindIcon(kind, size = 14) {
+  const color = { task: "#007aff", bug: "#ff3b30", feature: "#5856d6", improvement: "#34c759" }[kind] ?? "#007aff";
+  const body = {
+    task: '<rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="m5.3 8.2 1.9 1.9 3.6-3.9"/>',
+    bug: '<ellipse cx="8" cy="9" rx="3.4" ry="4.3"/><path d="M8 4.7V13.3M4.6 9H2M14 9h-2.6M5 5.5 3.3 4M11 5.5 12.7 4M5 12l-1.7 1.4M11 12l1.7 1.4M6.2 4.9a1.8 1.8 0 0 1 3.6 0"/>',
+    feature: '<path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l1.8 1.8M10.2 10.2 12 12M12 4l-1.8 1.8M5.8 10.2 4 12"/>',
+    improvement: '<rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="M6 10l4-4M6.5 6H10v3.5"/>',
+  }[kind] ?? "";
+  return svg(body, size, `style="color:${color}" title="${KIND_LABEL[kind] ?? ""}"`);
+}
+function priorityIcon(priority, size = 14) {
+  if (priority === "urgent") {
+    return svg('<rect x="2" y="2" width="12" height="12" rx="3" fill="#ff3b30" stroke="none"/><path d="M8 4.8v4" stroke="white" stroke-width="1.8"/><circle cx="8" cy="11.3" r="1" fill="white" stroke="none"/>', size);
+  }
+  if (priority === "none") return svg('<path d="M3 8h2M7 8h2M11 8h2" />', size, 'style="color:var(--text-3)"');
+  const level = { low: 1, medium: 2, high: 3 }[priority] ?? 0;
+  const bar = (i, x, h) => `<rect x="${x}" y="${13 - h}" width="2.6" height="${h}" rx=".8" fill="currentColor" stroke="none" opacity="${i < level ? 1 : 0.25}"/>`;
+  return svg(bar(0, 2.2, 4) + bar(1, 6.7, 7) + bar(2, 11.2, 10), size, 'style="color:var(--text-2)"');
+}
+
+// ---------------------------------------------------------------- state
+
+const S = {
+  projects: [],
+  projectId: localStorage.getItem("projectId"),
+  lanes: [], tasks: [], labels: [], modules: [], pins: [], archived: [], allProjects: [],
+  view: localStorage.getItem("view") || "board",
+  layout: localStorage.getItem("layout") || "kanban",
+  selectedId: null,
+  panelTab: "details",
+  filter: { label: null, module: null },
+  editingNotes: false,
+  pending: null, // { id, title?, notes? } text edits not saved yet
+  folded: JSON.parse(localStorage.getItem("folded") || "{}"),
+  info: null,
+};
+
+const project = () => S.projects.find((p) => p.id === S.projectId);
+const projectById = (id) => S.allProjects.find((p) => p.id === id) ?? S.projects.find((p) => p.id === id);
+const laneById = (id) => S.lanes.find((l) => l.id === id);
+const labelById = (id) => S.labels.find((l) => l.id === id);
+const moduleById = (id) => S.modules.find((m) => m.id === id);
+const taskById = (id) => S.tasks.find((t) => t.id === id) ?? S.archived.find((t) => t.id === id);
+const taskKey = (task) => `${projectById(task.project_id)?.key ?? "?"}-${task.number}`;
+const $ = (selector, root = document) => root.querySelector(selector);
+
+const NOT_TYPING = new Set(["checkbox", "radio", "button", "submit", "range", "color"]);
+function isTyping(target = document.activeElement) {
+  if (!target) return false;
+  if (target.tagName === "INPUT") return !NOT_TYPING.has(target.type);
+  return target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable;
+}
+
+// ---------------------------------------------------------------- loading
+
+async function reload() {
+  const [projects, allProjects] = await Promise.all([
+    api("projects", { include_archived: false }),
+    api("projects", { include_archived: true }),
+  ]);
+  S.projects = projects;
+  S.allProjects = allProjects;
+  if (!projects.some((p) => p.id === S.projectId)) S.projectId = projects[0]?.id ?? null;
+  await loadProject();
+}
+
+async function loadProject() {
+  const id = S.projectId;
+  if (!id) {
+    Object.assign(S, { lanes: [], tasks: [], labels: [], modules: [], pins: [], archived: [] });
+  } else {
+    const [lanes, tasks, labels, modules, pins, archived] = await Promise.all([
+      api("lanes", { project_id: id }),
+      api("tasks", { project_id: id }),
+      api("labels", { project_id: id }),
+      api("modules", { project_id: id }),
+      api("pins", { project_id: id }),
+      api("archived_tasks", { project_id: id }),
+    ]);
+    if (id !== S.projectId) return; // another project was chosen meanwhile
+    Object.assign(S, { lanes, tasks, labels, modules, pins, archived });
+  }
+  if (S.selectedId && !taskById(S.selectedId)) S.selectedId = null;
+  if (S.filter.label && !labelById(S.filter.label)) S.filter.label = null;
+  if (S.filter.module && !moduleById(S.filter.module)) S.filter.module = null;
+  render();
+}
+
+async function openProject(id, view) {
+  if (!id) return;
+  await flushPending();
+  if (id !== S.projectId) {
+    S.projectId = id;
+    S.selectedId = null;
+    S.filter = { label: null, module: null };
+    localStorage.setItem("projectId", id);
+  }
+  if (view) setView(view, false);
+  await loadProject();
+}
+
+function setView(view, draw = true) {
+  S.view = view;
+  if (view !== "projects") localStorage.setItem("view", view);
+  if (draw) render();
+}
+
+// ---------------------------------------------------------------- render
+
+function render() {
+  applyTheme();
+  renderSidebar();
+  renderPage();
+  renderPanel();
+}
+
+function applyTheme() {
+  const p = project();
+  const root = document.documentElement.style;
+  const accent = colorOf(p?.color);
+  const theme = p?.theme_colors?.length ? p.theme_colors : [accent];
+  root.setProperty("--accent", accent);
+  root.setProperty("--theme-a", theme[0]);
+  root.setProperty("--theme-b", theme[1] ?? theme[0]);
+  root.setProperty("--theme-c", theme[2] ?? theme[1] ?? theme[0]);
+  root.setProperty("--theme-strength", String((p?.theme_intensity ?? 50) / 100));
+  const sidebar = $("#sidebar");
+  sidebar.classList.toggle("dark", p?.theme_mode === "dark");
+  sidebar.classList.toggle("light", p?.theme_mode === "light");
+  $("#app").classList.toggle("no-sidebar", localStorage.getItem("sidebar") === "hidden");
+  document.title = p ? `${p.name} – OpenBoard` : "OpenBoard";
+}
+
+function renderSidebar() {
+  const p = project();
+  const page = $("#sidebar-page");
+  if (!p) {
+    page.innerHTML = `<div class="nav-item" data-action="new-project">${ICON.plus}<span>New Project</span></div>`;
+  } else {
+    const open = S.tasks.filter((t) => t.status !== "done").length;
+    const nav = (view, icon, name, count = "") =>
+      `<div class="nav-item${S.view === view ? " active" : ""}" data-view="${view}">${icon}<span>${name}</span><span class="count">${count}</span></div>`;
+    const section = (key, title, body) => {
+      if (!body) return "";
+      const folded = S.folded[key];
+      return `<div class="nav-section${folded ? " folded" : ""}" data-fold="${key}">${ICON.chev}${title}</div>${folded ? "" : body}`;
+    };
+    const pins = S.pins
+      .map((pin) => {
+        if (pin.kind === "task") {
+          const t = taskById(pin.item_id);
+          return t ? `<div class="nav-item${S.selectedId === t.id ? " active" : ""}" data-task="${t.id}">${statusIcon(t.status)}<span>${e(t.title)}</span></div>` : "";
+        }
+        if (pin.kind === "module") {
+          const m = moduleById(pin.item_id);
+          return m ? `<div class="nav-item" data-module="${m.id}">${ICON.module}<span>${e(m.name)}</span></div>` : "";
+        }
+        return "";
+      })
+      .join("");
+    const modules = S.modules
+      .map((m) => `<div class="nav-item${S.filter.module === m.id && S.view === "board" ? " active" : ""}" data-module="${m.id}">${ICON.module}<span>${e(m.name)}</span><span class="count">${S.tasks.filter((t) => t.module_id === m.id && t.status !== "done").length || ""}</span></div>`)
+      .join("");
+    const labels = S.labels
+      .map((l) => `<div class="nav-item${S.filter.label === l.id && S.view === "board" ? " active" : ""}" data-label="${l.id}"><span class="dot" style="background:${colorOf(l.color)}"></span><span>${e(l.name)}</span><span class="count">${S.tasks.filter((t) => t.label_ids.includes(l.id) && t.status !== "done").length || ""}</span></div>`)
+      .join("");
+    page.innerHTML = `
+      <div class="project-head" data-project-menu>${projectIcon(p)}<span class="name">${e(p.name)}</span>
+        <button class="btn ghost icon small" data-action="search" title="Search (Ctrl+K)">${ICON.search}</button>
+        <button class="btn ghost icon small" data-action="new-task" title="New work item (Ctrl+N)">${ICON.plus}</button>
+      </div>
+      ${nav("overview", ICON.overview, "Overview")}
+      ${nav("board", ICON.board, "Work items", open || "")}
+      ${nav("modules", ICON.module, "Modules", S.modules.length || "")}
+      ${nav("labels", ICON.label, "Labels", S.labels.length || "")}
+      ${section("pins", "Pinned", pins)}
+      ${section("modules", "Modules", modules)}
+      ${section("labels", "Labels", labels)}
+      <div style="height:10px"></div>
+      ${nav("archived", ICON.archive, "Archived", S.archived.length || "")}
+      ${nav("settings", ICON.gear, "Project settings")}`;
+  }
+  const spaces = S.projects
+    .map((sp, i) => {
+      const current = sp.id === S.projectId;
+      const inner = current || sp.icon ? projectIcon(sp, 18) : `<span class="dot" style="background:${colorOf(sp.color)}"></span>`;
+      return `<div class="space${current ? " current" : ""}" data-project="${sp.id}" title="${e(sp.name)}${i < 9 ? ` (Ctrl+${i + 1})` : ""}">${inner}</div>`;
+    })
+    .join("");
+  $("#spacebar").innerHTML = `
+    <button class="btn ghost icon small" data-view="projects" title="All projects (Ctrl+P)">${ICON.projects}</button>
+    <div class="spaces">${spaces}</div>
+    <button class="btn ghost icon small" data-action="new-project" title="New project (Ctrl+Shift+N)">${ICON.plus}</button>`;
+}
+
+function renderPage() {
+  const page = $("#page");
+  const p = project();
+  if (S.view === "projects") return renderProjects(page);
+  if (!p) {
+    page.innerHTML = `<div class="empty"><div><h2>No projects yet</h2><p>Make one to start planning.</p>
+      <button class="btn primary" data-action="new-project">${ICON.plus} New Project</button></div></div>`;
+    return;
+  }
+  switch (S.view) {
+    case "overview": return renderOverview(page, p);
+    case "modules": return renderModules(page, p);
+    case "labels": return renderLabels(page, p);
+    case "archived": return renderArchived(page, p);
+    case "settings": return renderSettings(page, p);
+    default: return renderBoard(page, p);
+  }
+}
+
+// ---------------------------------------------------------------- board and list
+
+function visibleTasks() {
+  return S.tasks.filter(
+    (t) => (!S.filter.label || t.label_ids.includes(S.filter.label)) && (!S.filter.module || t.module_id === S.filter.module),
+  );
+}
+
+function dueChip(task) {
+  if (!task.due_date) return "";
+  const overdue = task.status !== "done" && task.due_date < today();
+  return `<span class="chip${overdue ? " overdue" : ""}" title="Due ${e(task.due_date)}">${ICON.calendar}${e(shortDate(task.due_date))}</span>`;
+}
+function labelChips(task) {
+  return task.label_ids
+    .map(labelById)
+    .filter(Boolean)
+    .map((l) => `<span class="chip"><span class="dot" style="background:${colorOf(l.color)}"></span>${e(l.name)}</span>`)
+    .join("");
+}
+function moduleChip(task) {
+  const m = task.module_id && moduleById(task.module_id);
+  return m ? `<span class="chip">${svg('<path d="M8 1.8 13.5 4.6v6.8L8 14.2 2.5 11.4V4.6Z"/>', 11)}${e(m.name)}</span>` : "";
+}
+
+function cardHtml(task) {
+  return `<div class="card${task.id === S.selectedId ? " selected" : ""}${task.status === "done" ? " done" : ""}" draggable="true" data-task="${task.id}">
+    <div class="top">${kindIcon(task.kind, 13)}<span class="id">${e(taskKey(task))}</span><span style="flex:1"></span>${task.priority !== "none" ? priorityIcon(task.priority, 13) : ""}</div>
+    <div class="title">${e(task.title)}</div>
+    <div class="meta">${dueChip(task)}${moduleChip(task)}${labelChips(task)}</div>
+  </div>`;
+}
+
+function boardHeader(p) {
+  const chips = [];
+  if (S.filter.module) chips.push(`<span class="filter-chip">${ICON.module}${e(moduleById(S.filter.module)?.name ?? "")}<button data-action="clear-module" title="Clear">${ICON.close}</button></span>`);
+  if (S.filter.label) {
+    const l = labelById(S.filter.label);
+    chips.push(`<span class="filter-chip"><span class="dot" style="background:${colorOf(l?.color)}"></span>${e(l?.name ?? "")}<button data-action="clear-label" title="Clear">${ICON.close}</button></span>`);
+  }
+  return `<div class="page-head">
+    <h1>Work items</h1>${chips.join("")}
+    <button class="btn small" data-action="filter-menu">Filter</button>
+    <div class="segmented" title="Kanban or List (Ctrl+Shift+L)">
+      <button class="${S.layout === "kanban" ? "on" : ""}" data-layout="kanban">${ICON.board}</button>
+      <button class="${S.layout === "list" ? "on" : ""}" data-layout="list">${ICON.list}</button>
+    </div>
+    <button class="btn primary small" data-action="new-task">${ICON.plus} New</button>
+  </div>`;
+}
+
+function renderBoard(page, p) {
+  const tasks = visibleTasks();
+  const byLane = (lane) => tasks.filter((t) => t.lane_id === lane.id);
+  if (S.layout === "list") {
+    const groups = S.lanes
+      .map((lane) => {
+        const rows = byLane(lane)
+          .map((t) => `<div class="list-row${t.id === S.selectedId ? " selected" : ""}" data-task="${t.id}">
+            ${priorityIcon(t.priority)}<span class="id">${e(taskKey(t))}</span>${statusIcon(t.status)}
+            <span class="title">${e(t.title)}</span><span class="meta">${dueChip(t)}${moduleChip(t)}${labelChips(t)}</span></div>`)
+          .join("");
+        return `<div class="list-group" data-lane="${lane.id}"><div class="list-group-head">${statusIcon(lane.status)}${e(lane.name)}<span class="count" style="color:var(--text-3);font-weight:400">${byLane(lane).length}</span></div>${rows}</div>`;
+      })
+      .join("");
+    page.innerHTML = `${boardHeader(p)}<div class="page-body" style="padding:0"><div class="list">${groups}</div></div>`;
+    return;
+  }
+  const lanes = S.lanes
+    .map((lane) => {
+      const cards = byLane(lane).map(cardHtml).join("");
+      return `<div class="lane" data-lane="${lane.id}">
+        <div class="lane-head">${statusIcon(lane.status)}<span>${e(lane.name)}</span><span class="count">${byLane(lane).length}</span>
+          <span class="spacer"></span>
+          <button class="btn ghost icon small" data-action="lane-add" title="Add a work item">${ICON.plus}</button>
+          <button class="btn ghost icon small" data-action="lane-menu" title="Lane">${ICON.more}</button></div>
+        <div class="lane-cards">${cards}</div>
+      </div>`;
+    })
+    .join("");
+  const scroll = $(".board", page)?.scrollLeft ?? 0;
+  page.innerHTML = `${boardHeader(p)}<div class="board">${lanes}
+    <div style="flex:none"><button class="btn ghost small" data-action="new-lane">${ICON.plus} Lane</button></div></div>`;
+  $(".board", page).scrollLeft = scroll;
+}
+
+// ---------------------------------------------------------------- other pages
+
+function renderOverview(page, p) {
+  const count = (status) => S.tasks.filter((t) => t.status === status).length;
+  const soon = S.tasks
+    .filter((t) => t.due_date && t.status !== "done")
+    .sort((a, b) => a.due_date.localeCompare(b.due_date))
+    .slice(0, 8);
+  const doing = S.tasks.filter((t) => t.status === "doing").slice(0, 8);
+  const row = (t) => `<div class="row" data-task="${t.id}" style="cursor:default">${statusIcon(t.status)}<span class="sub" style="width:64px">${e(taskKey(t))}</span><span class="grow">${e(t.title)}</span>${dueChip(t)}</div>`;
+  const modules = S.modules
+    .map((m) => {
+      const all = S.tasks.filter((t) => t.module_id === m.id);
+      const done = all.filter((t) => t.status === "done").length;
+      return `<div class="row" data-module="${m.id}">${ICON.module}<span class="grow">${e(m.name)}</span><span class="sub">${done}/${all.length}</span><div class="progress"><i style="width:${all.length ? (done / all.length) * 100 : 0}%"></i></div></div>`;
+    })
+    .join("");
+  page.innerHTML = `<div class="page-head">${projectIcon(p)}<h1>${e(p.name)}</h1></div>
+    <div class="page-body">
+      <div class="section-title">Status</div>
+      <div class="rows">${STATUSES.map(([s, name]) => `<div class="row">${statusIcon(s)}<span class="grow">${name}</span><span>${count(s)}</span></div>`).join("")}</div>
+      ${doing.length ? `<div class="section-title">In progress</div><div class="rows">${doing.map(row).join("")}</div>` : ""}
+      ${soon.length ? `<div class="section-title">Due</div><div class="rows">${soon.map(row).join("")}</div>` : ""}
+      ${modules ? `<div class="section-title">Modules</div><div class="rows">${modules}</div>` : ""}
+    </div>`;
+}
+
+function renderModules(page, p) {
+  const rows = S.modules
+    .map((m) => {
+      const all = S.tasks.filter((t) => t.module_id === m.id);
+      const done = all.filter((t) => t.status === "done").length;
+      const pinned = S.pins.some((pin) => pin.kind === "module" && pin.item_id === m.id);
+      return `<div class="row" data-module-row="${m.id}">${ICON.module}
+        <div class="grow"><input class="field" data-module-name value="${e(m.name)}">
+          <input class="field" data-module-description value="${e(m.description)}" placeholder="Description" style="margin-top:4px"></div>
+        <span class="sub">${done}/${all.length}</span><div class="progress"><i style="width:${all.length ? (done / all.length) * 100 : 0}%"></i></div>
+        <button class="btn small" data-module="${m.id}">Show</button>
+        <button class="btn ghost icon small" data-action="pin-module" title="${pinned ? "Unpin" : "Pin"}" style="${pinned ? "color:var(--accent)" : ""}">${ICON.pin}</button>
+        <button class="btn ghost icon small danger" data-action="delete-module" title="Delete">${ICON.close}</button></div>`;
+    })
+    .join("");
+  page.innerHTML = `<div class="page-head"><h1>Modules</h1></div><div class="page-body">
+    <div class="rows">${rows || `<div class="row sub">No modules yet. A module groups work items, like an epic.</div>`}</div>
+    <form class="rows" data-form="new-module" style="margin-top:12px;border:0;display:flex;gap:8px">
+      <input class="field" name="name" placeholder="New module" style="max-width:300px"><button class="btn">Add</button></form></div>`;
+}
+
+function renderLabels(page, p) {
+  const swatches = (selected) =>
+    Object.keys(COLORS).map((c) => `<span class="swatch${c === selected ? " on" : ""}" data-color="${c}" style="background:${COLORS[c]}" title="${c}"></span>`).join("");
+  const rows = S.labels
+    .map((l) => `<div class="row" data-label-row="${l.id}"><span class="dot" style="background:${colorOf(l.color)}"></span>
+      <input class="field grow" data-label-name value="${e(l.name)}" style="max-width:260px">
+      <div class="swatches">${swatches(l.color)}</div>
+      <span class="sub grow" style="text-align:right">${S.tasks.filter((t) => t.label_ids.includes(l.id)).length} items</span>
+      <button class="btn ghost icon small danger" data-action="delete-label" title="Delete">${ICON.close}</button></div>`)
+    .join("");
+  page.innerHTML = `<div class="page-head"><h1>Labels</h1></div><div class="page-body">
+    <div class="rows">${rows || `<div class="row sub">No labels yet.</div>`}</div>
+    <form class="rows" data-form="new-label" style="margin-top:12px;border:0;display:flex;gap:8px">
+      <input class="field" name="name" placeholder="New label" style="max-width:300px"><button class="btn">Add</button></form></div>`;
+}
+
+function renderArchived(page, p) {
+  const rows = S.archived
+    .map((t) => `<div class="row" data-task-row="${t.id}">${statusIcon(t.status)}<span class="sub" style="width:64px">${e(taskKey(t))}</span>
+      <span class="grow">${e(t.title)}</span><span class="sub">${t.archived_at ? e(dateTime(t.archived_at)) : ""}</span>
+      <button class="btn small" data-action="restore-task">Restore</button>
+      <button class="btn small danger" data-action="delete-task">Delete</button></div>`)
+    .join("");
+  page.innerHTML = `<div class="page-head"><h1>Archived</h1></div><div class="page-body">
+    ${rows ? `<div class="rows">${rows}</div>` : `<div class="empty"><div><h2>Nothing archived</h2><p>Archived work items leave the board and wait here, with their history.</p></div></div>`}</div>`;
+}
+
+function renderProjects(page) {
+  const rows = S.allProjects
+    .map((p, i) => `<div class="row" data-project-row="${p.id}">${projectIcon(p)}
+      <span class="grow">${e(p.name)} <span class="sub">${e(p.key)}${p.archived ? " · archived" : ""}</span></span>
+      <button class="btn ghost icon small" data-action="project-up" title="Move up" ${i === 0 ? "disabled" : ""}>↑</button>
+      <button class="btn ghost icon small" data-action="project-down" title="Move down" ${i === S.allProjects.length - 1 ? "disabled" : ""}>↓</button>
+      ${p.archived ? `<button class="btn small" data-action="project-restore">Restore</button>` : `<button class="btn small" data-project="${p.id}" data-goto="board">Open</button><button class="btn small" data-action="project-archive">Archive</button>`}
+    </div>`)
+    .join("");
+  page.innerHTML = `<div class="page-head"><h1>Projects</h1><button class="btn primary small" data-action="new-project">${ICON.plus} New Project</button></div>
+    <div class="page-body"><div class="rows">${rows || `<div class="row sub">No projects yet.</div>`}</div>
+    <div class="section-title">Data</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" data-action="export-all">Export all…</button>
+      <button class="btn" data-action="import">Import…</button>
+    </div>
+    <p class="sub" style="color:var(--text-3);font-size:12px;user-select:text">Data file: ${e(S.info?.path ?? "")}<br>OpenBoard ${e(S.info?.version ?? "")}</p>
+    <div class="section-title">Agents</div>
+    <p style="color:var(--text-2);max-width:680px">Agents read and change work items with this app's command, or as an MCP server. For Claude Code:</p>
+    <pre class="md" style="margin:0"><code style="user-select:text;display:block;padding:10px;background:var(--lane);border-radius:8px;font:12.5px var(--mono);white-space:pre-wrap">claude mcp add openboard -- "${e(S.info?.exe ?? "OpenBoard.exe")}" mcp</code></pre>
+    </div>`;
+}
+
+function renderSettings(page, p) {
+  const theme = p.theme_colors ?? [];
+  const lanes = S.lanes
+    .map((lane, i) => `<div class="row" data-lane-row="${lane.id}">${statusIcon(lane.status)}
+      <input class="field grow" data-lane-name value="${e(lane.name)}" style="max-width:260px">
+      ${lane.status === "backlog" ? `<span class="sub grow">Backlog</span>` : `<select class="field" data-lane-status style="width:150px">${STATUSES.filter(([s]) => s !== "backlog").map(([s, n]) => `<option value="${s}"${s === lane.status ? " selected" : ""}>${n}</option>`).join("")}</select><span class="grow"></span>`}
+      <button class="btn ghost icon small" data-action="lane-up" ${i <= 1 || lane.status === "backlog" ? "disabled" : ""} title="Move left">↑</button>
+      <button class="btn ghost icon small" data-action="lane-down" ${i === S.lanes.length - 1 || lane.status === "backlog" ? "disabled" : ""} title="Move right">↓</button>
+      ${lane.status === "backlog" ? "" : `<button class="btn ghost icon small danger" data-action="lane-delete" title="Delete">${ICON.close}</button>`}</div>`)
+    .join("");
+  page.innerHTML = `<div class="page-head"><h1>Project settings</h1></div><div class="page-body" data-settings>
+    <div style="max-width:620px">
+    <label class="row"><span>Name</span><input class="field" data-project-field="name" value="${e(p.name)}"></label>
+    <label class="row"><span>Key</span><input class="field" data-project-field="key" value="${e(p.key)}" style="max-width:120px;text-transform:uppercase"></label>
+    <label class="row"><span>Icon</span><input class="field" data-project-field="icon" value="${e(p.icon)}" placeholder="An emoji, like 🚀 (Win + .)" style="max-width:260px"></label>
+    <label class="row"><span>Color</span><div class="swatches" data-project-color>${Object.keys(COLORS).filter((c) => c !== "gray").map((c) => `<span class="swatch${c === p.color ? " on" : ""}" data-color="${c}" style="background:${COLORS[c]}"></span>`).join("")}</div></label>
+    <label class="row"><span>Theme</span><div style="display:flex;gap:6px;align-items:center" data-theme-colors>
+      ${[0, 1, 2].map((i) => `<input type="color" data-theme-index="${i}" value="${theme[i] ?? colorOf(p.color)}" style="width:36px;height:28px;border:0;background:none;${i >= Math.max(theme.length, 1) + 1 ? "opacity:.35" : ""}" title="${i < theme.length ? "Theme color" : "Add a color"}">`).join("")}
+      <button class="btn small" data-action="theme-clear">Use project color</button></div></label>
+    <label class="row"><span>Sidebar</span><select class="field" data-project-field="theme_mode" style="max-width:160px">${["auto", "light", "dark"].map((m) => `<option value="${m}"${p.theme_mode === m ? " selected" : ""}>${m === "auto" ? "Follow Windows" : m[0].toUpperCase() + m.slice(1)}</option>`).join("")}</select></label>
+    <label class="row"><span>Intensity</span><input type="range" min="0" max="100" data-project-field="theme_intensity" value="${p.theme_intensity}"></label>
+    <label class="row"><span>Notes</span><textarea class="field" data-project-field="notes" rows="3">${e(p.notes)}</textarea></label>
+    </div>
+    <div class="section-title">Lanes</div>
+    <div class="rows">${lanes}</div>
+    <div style="margin-top:8px"><button class="btn small" data-action="new-lane">${ICON.plus} Add lane</button></div>
+    <div class="section-title">Data</div>
+    <button class="btn" data-action="export-project">Export ${e(p.name)}…</button>
+    <div class="section-title">Danger zone</div>
+    <div style="display:flex;gap:8px"><button class="btn" data-action="archive-project">Archive project</button>
+    <button class="btn danger" data-action="delete-project">Delete project…</button></div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------- task panel
+
+function renderPanel() {
+  const panel = $("#panel");
+  const task = S.selectedId && taskById(S.selectedId);
+  if (!task) {
+    panel.hidden = true;
+    panel.dataset.task = "";
+    return;
+  }
+  // Don't redraw under the user's fingers: a reload while typing keeps the fields as they are.
+  if (panel.dataset.task === task.id && panel.contains(document.activeElement) && isTyping()) return;
+  panel.hidden = false;
+  panel.dataset.task = task.id;
+  const pinned = S.pins.some((pin) => pin.kind === "task" && pin.item_id === task.id);
+  const pending = S.pending?.id === task.id ? S.pending : {};
+  const title = pending.title ?? task.title;
+  const notes = pending.notes ?? task.notes;
+  const archived = !!task.archived_at;
+  const options = (pairs, value) => pairs.map(([v, n]) => `<option value="${v}"${v === value ? " selected" : ""}>${e(n)}</option>`).join("");
+  const details = `
+    <div class="props">
+      <span>Status</span><select class="field" data-prop="lane" ${archived ? "disabled" : ""}>${options(S.lanes.map((l) => [l.id, l.name]), task.lane_id)}</select>
+      <span>Priority</span><select class="field" data-prop="priority">${options(PRIORITIES, task.priority)}</select>
+      <span>Type</span><select class="field" data-prop="kind">${options(KINDS, task.kind)}</select>
+      <span>Due date</span><div style="display:flex;gap:4px"><input type="date" class="field" data-prop="due_date" value="${e(task.due_date ?? "")}">${task.due_date ? `<button class="btn ghost icon" data-action="clear-due" title="No due date">${ICON.close}</button>` : ""}</div>
+      <span>Module</span><select class="field" data-prop="module">${options([["", "No module"], ...S.modules.map((m) => [m.id, m.name])], task.module_id ?? "")}</select>
+      <span>Labels</span><div class="label-picks">${S.labels.map((l) => `<span class="chip label-pick${task.label_ids.includes(l.id) ? " on" : ""}" data-toggle-label="${l.id}"><span class="dot" style="background:${colorOf(l.color)}"></span>${e(l.name)}</span>`).join("") || `<span style="color:var(--text-3);font-size:13px">No labels in this project</span>`}</div>
+      <span>Created</span><span style="color:var(--text-2)">${e(dateTime(task.created_at))}</span>
+    </div>
+    <div class="notes-head">Notes<span class="spacer"></span>${S.pending?.id === task.id && S.pending.notes !== undefined ? `<span class="unsaved">Unsaved</span>` : ""}
+      <button class="btn ghost small" data-action="toggle-notes">${S.editingNotes ? "Done" : "Edit"}</button></div>
+    ${S.editingNotes ? `<textarea class="field notes-edit" data-notes spellcheck="true">${e(notes)}</textarea>` : `<div class="notes-view md" data-notes-view>${renderMarkdown(notes)}</div>`}`;
+  panel.innerHTML = `
+    <div class="panel-head">${kindIcon(task.kind, 13)}<span>${e(taskKey(task))}</span>${archived ? `<span class="chip">Archived</span>` : ""}<span class="spacer"></span>
+      <button class="btn ghost icon small" data-action="pin-task" title="${pinned ? "Unpin" : "Pin to sidebar"}" style="${pinned ? "color:var(--accent)" : ""}">${ICON.pin}</button>
+      <button class="btn ghost icon small" data-action="task-menu" title="More">${ICON.more}</button>
+      <button class="btn ghost icon small" data-action="close-panel" title="Close (Esc)">${ICON.close}</button></div>
+    <textarea class="panel-title" data-title rows="1" spellcheck="true">${e(title)}</textarea>
+    <div class="tabs"><button class="${S.panelTab === "details" ? "on" : ""}" data-tab="details">Details</button><button class="${S.panelTab === "history" ? "on" : ""}" data-tab="history">History</button></div>
+    <div class="panel-body">${S.panelTab === "details" ? details : `<ul class="history"><li style="color:var(--text-3)">Loading…</li></ul>`}</div>`;
+  growTitle();
+  if (S.panelTab === "history") loadHistory(task.id);
+}
+
+function growTitle() {
+  const field = $("#panel [data-title]");
+  if (!field) return;
+  field.style.height = "auto";
+  field.style.height = `${field.scrollHeight + 2}px`;
+}
+
+async function loadHistory(taskId) {
+  const changes = await api("task_history", { task_id: taskId });
+  if (S.selectedId !== taskId || S.panelTab !== "history") return;
+  const list = $("#panel .history");
+  if (!list) return;
+  const describe = (c) => {
+    if (c.field === "created") return `<span class="what">Created in</span> ${e(c.new_value)}`;
+    if (c.field === "notes") return `<span class="what">Edited notes</span>${c.new_value ? `<div class="notes-change">${e(c.new_value)}</div>` : ""}`;
+    if (c.field === "archived") return `<span class="what">Archived</span>`;
+    if (c.field === "restored") return `<span class="what">Restored</span>`;
+    const name = c.field.charAt(0).toUpperCase() + c.field.slice(1);
+    const from = c.old_value ? `<span class="from">${e(c.old_value)}</span> → ` : "";
+    return `<span class="what">${e(name)}:</span> ${from}${e(c.new_value || "none")}`;
+  };
+  list.innerHTML = changes.length
+    ? [...changes].sort((a, b) => b.at - a.at).map((c) => `<li><div class="when">${e(dateTime(c.at))}</div>${describe(c)}</li>`).join("")
+    : `<li style="color:var(--text-3)">No changes yet.</li>`;
+}
+
+async function selectTask(id, { focusTitle = false } = {}) {
+  if (S.selectedId !== id) {
+    await flushPending();
+    S.selectedId = id;
+    S.editingNotes = false;
+  }
+  renderSidebar();
+  markSelection();
+  renderPanel();
+  if (focusTitle) {
+    const field = $("#panel [data-title]");
+    field?.focus();
+    field?.select();
+  }
+}
+
+function markSelection() {
+  document.querySelectorAll("#page [data-task]").forEach((node) => node.classList.toggle("selected", node.dataset.task === S.selectedId));
+}
+
+function replaceTask(task) {
+  const list = task.archived_at ? S.archived : S.tasks;
+  const index = list.findIndex((t) => t.id === task.id);
+  if (index >= 0) list[index] = task;
+}
+
+// Title and notes save after a 2 s pause, on Return (title), and on leaving the field.
+let pendingTimer = null;
+function editText(field, value) {
+  const id = S.selectedId;
+  if (!id) return;
+  if (S.pending && S.pending.id !== id) flushPending();
+  S.pending = { ...(S.pending ?? { id }), id, [field]: value };
+  clearTimeout(pendingTimer);
+  pendingTimer = setTimeout(flushPending, 2000);
+  const head = $("#panel .notes-head");
+  if (field === "notes" && head && !$(".unsaved", head)) {
+    head.querySelector(".spacer").insertAdjacentHTML("afterend", `<span class="unsaved">Unsaved</span>`);
+  }
+}
+
+async function flushPending() {
+  clearTimeout(pendingTimer);
+  const pending = S.pending;
+  if (!pending) return;
+  S.pending = null;
+  const task = taskById(pending.id);
+  if (!task) return;
+  const changes = {};
+  if (pending.title !== undefined && pending.title.trim() && pending.title !== task.title) changes.title = pending.title.trim();
+  if (pending.notes !== undefined && pending.notes !== task.notes) changes.notes = pending.notes;
+  $("#panel .unsaved")?.remove();
+  if (!Object.keys(changes).length) return;
+  try {
+    const saved = await api("update_task", { task: { ...task, ...changes } });
+    replaceTask(saved);
+    const card = document.querySelector(`#page [data-task="${saved.id}"] .title`);
+    if (card) card.textContent = saved.title;
+  } catch {
+    // The error shows as a toast; the field keeps what was typed.
+  }
+}
+
+async function updateTask(id, changes) {
+  const task = taskById(id);
+  if (!task) return;
+  await flushPending();
+  const saved = await api("update_task", { task: { ...taskById(id), ...changes } });
+  replaceTask(saved);
+  render();
+}
+
+async function moveTask(id, laneId, index) {
+  await flushPending();
+  await api("move_task", { id, lane_id: laneId, index });
+  S.tasks = await api("tasks", { project_id: S.projectId });
+  render();
+}
+
+async function moveTaskBy(id, step) {
+  const task = taskById(id);
+  if (!task || task.archived_at) return;
+  const index = S.lanes.findIndex((l) => l.id === task.lane_id);
+  const lane = S.lanes[index + step];
+  if (lane) await moveTask(id, lane.id, 0);
+}
+
+async function markDone(id) {
+  const task = taskById(id);
+  if (!task || task.archived_at) return;
+  await flushPending();
+  await api("set_task_status", { id, status: task.status === "done" ? "todo" : "done" });
+  S.tasks = await api("tasks", { project_id: S.projectId });
+  render();
+}
+
+async function archiveTask(id) {
+  await flushPending();
+  await api("archive_task", { id });
+  if (S.selectedId === id) S.selectedId = null;
+  toast("Archived. Restore it from Archived in the sidebar.");
+  await loadProject();
+}
+
+async function deleteTask(id) {
+  const task = taskById(id);
+  if (!task) return;
+  const sure = await confirmDialog(`Delete ${taskKey(task)} for good?`, "It can't be restored, and its history goes too. Archive keeps it instead.", "Delete");
+  if (!sure) return;
+  S.pending = null;
+  await api("delete_task", { id });
+  if (S.selectedId === id) S.selectedId = null;
+  await loadProject();
+}
+
+async function togglePin(kind, itemId) {
+  const pinned = S.pins.some((pin) => pin.kind === kind && pin.item_id === itemId);
+  await api(pinned ? "unpin_item" : "pin_item", { kind, item_id: itemId });
+  S.pins = await api("pins", { project_id: S.projectId });
+  render();
+}
+
+// ---------------------------------------------------------------- dialogs
+
+function openOverlay(html, onClose) {
+  const overlay = $("#overlay");
+  closeMenu();
+  overlay.innerHTML = html;
+  overlay.hidden = false;
+  overlay.onclose = onClose;
+  return overlay.firstElementChild;
+}
+function closeOverlay() {
+  const overlay = $("#overlay");
+  if (overlay.hidden) return false;
+  overlay.hidden = true;
+  overlay.innerHTML = "";
+  const done = overlay.onclose;
+  overlay.onclose = null;
+  done?.();
+  return true;
+}
+
+function confirmDialog(title, message, action = "OK") {
+  return new Promise((resolve) => {
+    let answer = false;
+    const box = openOverlay(
+      `<div class="dialog" role="dialog"><h2>${e(title)}</h2><p style="color:var(--text-2);margin:0">${e(message)}</p>
+        <div class="actions"><button class="btn" data-cancel>Cancel</button><button class="btn primary" data-ok>${e(action)}</button></div></div>`,
+      () => resolve(answer),
+    );
+    $("[data-ok]", box).onclick = () => { answer = true; closeOverlay(); };
+    $("[data-cancel]", box).onclick = () => closeOverlay();
+    $("[data-ok]", box).focus();
+  });
+}
+
+function promptDialog(title, fields, action = "Save") {
+  return new Promise((resolve) => {
+    let answer = null;
+    const inputs = fields
+      .map((f) => f.options
+        ? `<label class="row"><span>${e(f.label)}</span><select class="field" name="${f.name}">${f.options.map(([v, n]) => `<option value="${e(v)}"${v === f.value ? " selected" : ""}>${e(n)}</option>`).join("")}</select></label>`
+        : `<label class="row"><span>${e(f.label)}</span><input class="field" name="${f.name}" value="${e(f.value ?? "")}" placeholder="${e(f.placeholder ?? "")}"></label>`)
+      .join("");
+    const box = openOverlay(
+      `<form class="dialog"><h2>${e(title)}</h2>${inputs}<div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${e(action)}</button></div></form>`,
+      () => resolve(answer),
+    );
+    box.onsubmit = (event) => {
+      event.preventDefault();
+      answer = Object.fromEntries(new FormData(box));
+      closeOverlay();
+    };
+    $("[data-cancel]", box).onclick = () => closeOverlay();
+    box.querySelector("input, select")?.focus();
+  });
+}
+
+async function newTaskDialog(laneId) {
+  const p = project();
+  if (!p) return newProjectDialog();
+  const defaultLane = laneId ?? S.lanes.find((l) => l.status === "todo")?.id ?? S.lanes[0]?.id;
+  const options = (pairs, value) => pairs.map(([v, n]) => `<option value="${e(v)}"${v === value ? " selected" : ""}>${e(n)}</option>`).join("");
+  const box = openOverlay(`<form class="dialog" style="width:min(720px,calc(100vw - 40px))">
+    <div style="color:var(--text-3);font-size:12px;margin-bottom:6px">${projectIcon(p, 16)} ${e(p.name)} · New work item</div>
+    <input class="field title-input" name="title" placeholder="Title" autocomplete="off">
+    <textarea class="field" name="notes" rows="5" placeholder="Notes (Markdown)" style="margin-top:8px;font:13px/1.5 var(--mono)"></textarea>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px">
+      <select class="field" name="lane">${options(S.lanes.map((l) => [l.id, l.name]), defaultLane)}</select>
+      <select class="field" name="priority">${options(PRIORITIES, "none")}</select>
+      <select class="field" name="kind">${options(KINDS, "task")}</select>
+      <input type="date" class="field" name="due">
+      <select class="field" name="module">${options([["", "No module"], ...S.modules.map((m) => [m.id, m.name])], S.filter.module ?? "")}</select>
+    </div>
+    ${S.labels.length ? `<div class="label-picks" style="margin-top:10px">${S.labels.map((l) => `<span class="chip label-pick${S.filter.label === l.id ? " on" : ""}" data-toggle-label="${l.id}"><span class="dot" style="background:${colorOf(l.color)}"></span>${e(l.name)}</span>`).join("")}</div>` : ""}
+    <div class="actions"><label style="margin-right:auto;display:flex;gap:6px;align-items:center;color:var(--text-2)"><input type="checkbox" name="more"> Create more</label>
+      <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">Create</button></div></form>`);
+  box.addEventListener("click", (event) => {
+    const pick = event.target.closest("[data-toggle-label]");
+    if (pick) pick.classList.toggle("on");
+  });
+  $("[data-cancel]", box).onclick = () => closeOverlay();
+  $("[name=title]", box).focus();
+  box.onsubmit = async (event) => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(box));
+    if (!data.title.trim()) return $("[name=title]", box).focus();
+    const labelIds = [...box.querySelectorAll(".label-pick.on")].map((n) => n.dataset.toggleLabel);
+    try {
+      let task = await api("create_task", { lane_id: data.lane, title: data.title, at_top: true });
+      const extra = {
+        notes: data.notes ?? "",
+        priority: data.priority,
+        kind: data.kind,
+        due_date: data.due || null,
+        module_id: data.module || null,
+      };
+      if (extra.notes || extra.priority !== "none" || extra.kind !== "task" || extra.due_date || extra.module_id) {
+        task = await api("update_task", { task: { ...task, ...extra } });
+      }
+      if (labelIds.length) task = await api("set_task_labels", { task_id: task.id, label_ids: labelIds });
+      S.tasks = await api("tasks", { project_id: S.projectId });
+      if (data.more) {
+        $("[name=title]", box).value = "";
+        $("[name=notes]", box).value = "";
+        $("[name=title]", box).focus();
+        toast(`Created ${taskKey(task)}`);
+        render();
+      } else {
+        closeOverlay();
+        if (!["board"].includes(S.view)) setView("board", false);
+        S.selectedId = task.id;
+        render();
+      }
+    } catch {
+      // shown as a toast
+    }
+  };
+}
+
+async function newProjectDialog() {
+  const box = openOverlay(`<form class="dialog"><h2>New Project</h2>
+    <label class="row"><span>Name</span><input class="field" name="name" placeholder="Website" autocomplete="off"></label>
+    <label class="row"><span>Key</span><input class="field" name="key" placeholder="WEB" style="max-width:120px;text-transform:uppercase" autocomplete="off"></label>
+    <label class="row"><span>Icon</span><input class="field" name="icon" placeholder="An emoji (Win + .)" style="max-width:200px"></label>
+    <label class="row"><span>Color</span><div class="swatches">${Object.keys(COLORS).filter((c) => c !== "gray").map((c, i) => `<span class="swatch${i === S.projects.length % 8 ? " on" : ""}" data-color="${c}" style="background:${COLORS[c]}"></span>`).join("")}</div></label>
+    <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">Create</button></div></form>`);
+  const name = $("[name=name]", box);
+  const key = $("[name=key]", box);
+  let keyEdited = false;
+  key.oninput = () => (keyEdited = true);
+  name.oninput = async () => {
+    if (keyEdited) return;
+    key.value = name.value.trim() ? await api("suggest_project_key", { name: name.value }).catch(() => "") : "";
+  };
+  box.addEventListener("click", (event) => {
+    const swatch = event.target.closest("[data-color]");
+    if (!swatch) return;
+    box.querySelectorAll(".swatch").forEach((s) => s.classList.toggle("on", s === swatch));
+  });
+  $("[data-cancel]", box).onclick = () => closeOverlay();
+  name.focus();
+  box.onsubmit = async (event) => {
+    event.preventDefault();
+    if (!name.value.trim()) return name.focus();
+    const draft = {
+      name: name.value,
+      key: key.value.trim().toUpperCase(),
+      icon: $("[name=icon]", box).value.trim(),
+      color: box.querySelector(".swatch.on")?.dataset.color ?? "",
+      theme_colors: [],
+      theme_mode: "auto",
+      theme_intensity: 50,
+      theme_grain: 0,
+    };
+    try {
+      const created = await api("create_project_from", { draft });
+      closeOverlay();
+      await reload();
+      await openProject(created.id, "board");
+    } catch {
+      // shown as a toast
+    }
+  };
+}
+
+// ---------------------------------------------------------------- search palette (Ctrl+K)
+
+const COMMANDS = [
+  ["New work item", "Ctrl+N", () => newTaskDialog()],
+  ["New project", "Ctrl+Shift+N", () => newProjectDialog()],
+  ["Overview", "", () => setView("overview")],
+  ["Work items", "", () => setView("board")],
+  ["Modules", "", () => setView("modules")],
+  ["Labels", "", () => setView("labels")],
+  ["Archived work items", "", () => setView("archived")],
+  ["Project settings", "", () => setView("settings")],
+  ["All projects", "Ctrl+P", () => setView("projects")],
+  ["Show Kanban", "", () => setLayout("kanban")],
+  ["Show List", "", () => setLayout("list")],
+  ["Hide or show the sidebar", "Ctrl+\\", () => toggleSidebar()],
+  ["Next project", "Ctrl+Alt+→", () => stepProject(1)],
+  ["Previous project", "Ctrl+Alt+←", () => stepProject(-1)],
+  ["Export all projects…", "", () => exportData()],
+  ["Import…", "", () => importData()],
+];
+
+function openPalette() {
+  const box = openOverlay(`<div class="palette"><input placeholder="Search work items, projects, modules, or type a command" autocomplete="off" spellcheck="false"><div class="results"></div></div>`);
+  const input = $("input", box);
+  const results = $(".results", box);
+  let hits = [];
+  let current = 0;
+  let generation = 0;
+
+  const draw = () => {
+    let group = "";
+    results.innerHTML = hits
+      .map((hit, i) => {
+        const head = hit.group !== group ? `<div class="group">${(group = hit.group)}</div>` : "";
+        return `${head}<div class="hit${i === current ? " on" : ""}" data-hit="${i}">${hit.icon ?? ""}<span>${e(hit.title)}</span>${hit.sub ? `<span class="sub">${e(hit.sub)}</span>` : ""}</div>`;
+      })
+      .join("") || `<div class="group" style="text-transform:none">Nothing found</div>`;
+    results.querySelector(".hit.on")?.scrollIntoView({ block: "nearest" });
+  };
+  const search = async () => {
+    const query = input.value.trim();
+    const mine = ++generation;
+    const commands = COMMANDS.filter(([name]) => !query || name.toLowerCase().includes(query.toLowerCase())).map(([title, key, run]) => ({ group: "Commands", title, sub: key, run }));
+    let found = { projects: [], tasks: [], modules: [] };
+    if (query) found = await api("search", { query, limit: 30 }).catch(() => found);
+    if (mine !== generation) return;
+    hits = [
+      ...found.tasks.map((t) => ({ group: "Work items", icon: statusIcon(t.status), title: t.title, sub: `${projectById(t.project_id)?.key ?? ""}-${t.number}`, run: async () => { await openProject(t.project_id, "board"); await selectTask(t.id); } })),
+      ...found.projects.map((p) => ({ group: "Projects", icon: projectIcon(p, 16), title: p.name, sub: p.key, run: () => openProject(p.id, "board") })),
+      ...found.modules.map((m) => ({ group: "Modules", icon: ICON.module, title: m.name, sub: projectById(m.project_id)?.name ?? "", run: async () => { await openProject(m.project_id, "board"); S.filter.module = m.id; render(); } })),
+      ...commands,
+    ];
+    current = 0;
+    draw();
+  };
+  const run = (hit) => {
+    if (!hit) return;
+    closeOverlay();
+    hit.run();
+  };
+  input.oninput = search;
+  input.onkeydown = (event) => {
+    if (event.key === "ArrowDown") { current = Math.min(current + 1, hits.length - 1); draw(); event.preventDefault(); }
+    if (event.key === "ArrowUp") { current = Math.max(current - 1, 0); draw(); event.preventDefault(); }
+    if (event.key === "Enter") { run(hits[current]); event.preventDefault(); }
+  };
+  results.onclick = (event) => {
+    const hit = event.target.closest("[data-hit]");
+    if (hit) run(hits[Number(hit.dataset.hit)]);
+  };
+  input.focus();
+  search();
+}
+
+// ---------------------------------------------------------------- menus
+
+function openMenu(anchor, items) {
+  const menu = $("#menu");
+  menu.innerHTML = items
+    .map((item, i) => {
+      if (item === "-") return `<div class="sep"></div>`;
+      if (item.heading) return `<div class="heading">${e(item.heading)}</div>`;
+      return `<div class="item${item.danger ? " danger" : ""}" data-item="${i}">${item.icon ?? ""}<span>${e(item.label)}</span>${item.key ? `<span class="key">${e(item.key)}</span>` : ""}</div>`;
+    })
+    .join("");
+  menu.hidden = false;
+  const rect = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, bottom: anchor.y, top: anchor.y };
+  const width = menu.offsetWidth;
+  const height = menu.offsetHeight;
+  menu.style.left = `${Math.max(4, Math.min(rect.left, innerWidth - width - 8))}px`;
+  menu.style.top = `${rect.bottom + height + 8 > innerHeight ? Math.max(4, rect.top - height - 4) : rect.bottom + 4}px`;
+  menu.onclick = (event) => {
+    const item = items[Number(event.target.closest("[data-item]")?.dataset.item)];
+    if (!item) return;
+    closeMenu();
+    item.run();
+  };
+}
+function closeMenu() {
+  const menu = $("#menu");
+  if (menu.hidden) return false;
+  menu.hidden = true;
+  return true;
+}
+
+function taskMenu(anchor, id) {
+  const task = taskById(id);
+  if (!task) return;
+  const pinned = S.pins.some((pin) => pin.kind === "task" && pin.item_id === id);
+  const items = [];
+  if (task.archived_at) {
+    items.push({ label: "Restore", run: () => restoreTask(id) });
+  } else {
+    items.push({ label: "Open", run: () => selectTask(id) });
+    items.push({ label: "Rename", key: "F2", run: () => selectTask(id, { focusTitle: true }) });
+    items.push({ label: task.status === "done" ? "Reopen" : "Mark done", key: "Ctrl+Enter", run: () => markDone(id) });
+    items.push("-", { heading: "Move to" });
+    for (const lane of S.lanes) if (lane.id !== task.lane_id) items.push({ label: lane.name, icon: statusIcon(lane.status), run: () => moveTask(id, lane.id, 0) });
+    items.push("-", { heading: "Priority" });
+    for (const [value, label] of PRIORITIES) if (value !== task.priority) items.push({ label, icon: priorityIcon(value), run: () => updateTask(id, { priority: value }) });
+    items.push("-");
+    items.push({ label: pinned ? "Unpin" : "Pin to sidebar", run: () => togglePin("task", id) });
+    items.push({ label: "Copy id", run: () => navigator.clipboard.writeText(taskKey(task)) });
+    items.push({ label: "Archive", key: "Ctrl+Shift+A", run: () => archiveTask(id) });
+  }
+  items.push({ label: "Delete…", danger: true, run: () => deleteTask(id) });
+  openMenu(anchor, items);
+}
+
+async function restoreTask(id) {
+  await api("restore_task", { id });
+  await loadProject();
+}
+
+function laneMenu(anchor, laneId) {
+  const lane = laneById(laneId);
+  const index = S.lanes.indexOf(lane);
+  const items = [{ label: "Rename…", run: async () => {
+    const answer = await promptDialog("Rename lane", [{ name: "name", label: "Name", value: lane.name }]);
+    if (answer) { await api("rename_lane", { id: lane.id, name: answer.name }); await loadProject(); }
+  } }];
+  if (lane.status !== "backlog") {
+    items.push("-", { heading: "Lane type" });
+    for (const [status, name] of STATUSES) if (status !== "backlog" && status !== lane.status) items.push({ label: name, icon: statusIcon(status), run: async () => { await api("set_lane_status", { id: lane.id, status }); await loadProject(); } });
+    items.push("-");
+    if (index > 1) items.push({ label: "Move left", run: () => moveLane(lane.id, index - 1) });
+    if (index < S.lanes.length - 1) items.push({ label: "Move right", run: () => moveLane(lane.id, index + 1) });
+    items.push({ label: "Delete…", danger: true, run: () => deleteLane(lane.id) });
+  }
+  openMenu(anchor, items);
+}
+
+async function moveLane(id, index) {
+  await api("move_lane", { id, index });
+  await loadProject();
+}
+
+async function deleteLane(id) {
+  const lane = laneById(id);
+  const others = S.lanes.filter((l) => l.id !== id);
+  const count = S.tasks.filter((t) => t.lane_id === id).length;
+  const answer = await promptDialog(`Delete “${lane.name}”?`, count ? [{ name: "target", label: `Move its ${count} items to`, options: others.map((l) => [l.id, l.name]), value: others[0]?.id }] : [], "Delete");
+  if (!answer) return;
+  await api("delete_lane", { id, move_tasks_to: answer.target ?? others[0]?.id ?? "" });
+  await loadProject();
+}
+
+async function newLane() {
+  const answer = await promptDialog("New lane", [
+    { name: "name", label: "Name", placeholder: "Review" },
+    { name: "status", label: "Type", options: [["todo", "To Do"], ["doing", "In Progress"], ["done", "Done"]], value: "doing" },
+  ], "Add");
+  if (!answer?.name?.trim()) return;
+  await api("create_lane", { project_id: S.projectId, name: answer.name, status: answer.status });
+  await loadProject();
+}
+
+function filterMenu(anchor) {
+  const items = [{ heading: "Module" }];
+  items.push({ label: "Any module", run: () => { S.filter.module = null; render(); } });
+  for (const m of S.modules) items.push({ label: m.name, icon: S.filter.module === m.id ? ICON.check : ICON.module, run: () => { S.filter.module = m.id; render(); } });
+  items.push("-", { heading: "Label" });
+  items.push({ label: "Any label", run: () => { S.filter.label = null; render(); } });
+  for (const l of S.labels) items.push({ label: l.name, icon: `<span class="dot" style="background:${colorOf(l.color)}"></span>`, run: () => { S.filter.label = l.id; render(); } });
+  openMenu(anchor, items);
+}
+
+function projectMenu(anchor, id) {
+  const p = projectById(id);
+  if (!p) return;
+  openMenu(anchor, [
+    { label: "Open", run: () => openProject(id, "board") },
+    { label: "Settings", run: () => openProject(id, "settings") },
+    { label: "New work item", key: "Ctrl+N", run: async () => { await openProject(id); newTaskDialog(); } },
+    "-",
+    { label: "Export…", run: () => exportData(id) },
+    { label: "Archive project", run: () => archiveProject(id) },
+  ]);
+}
+
+async function archiveProject(id) {
+  const p = projectById(id);
+  const sure = await confirmDialog(`Archive ${p.name}?`, "It leaves the sidebar with everything in it. Restore it from All projects.", "Archive");
+  if (!sure) return;
+  await api("set_project_archived", { id, archived: true });
+  await reload();
+}
+
+// ---------------------------------------------------------------- export and import
+
+async function pickFile(kind, options) {
+  if (tauri.dialog?.[kind]) return tauri.dialog[kind](options);
+  return invoke(`plugin:dialog|${kind}`, { options });
+}
+
+async function exportData(projectId) {
+  const p = projectId && projectById(projectId);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const path = await pickFile("save", {
+    defaultPath: `${p ? p.name : "OpenBoard"} ${stamp}.json`,
+    filters: [{ name: "OpenBoard export", extensions: ["json"] }],
+  });
+  if (!path) return;
+  try {
+    await invoke("export_to_file", { path, projectId: projectId ?? null });
+    toast("Exported.");
+  } catch (error) {
+    toast(String(error), true);
+  }
+}
+
+async function importData() {
+  const path = await pickFile("open", { multiple: false, filters: [{ name: "OpenBoard export", extensions: ["json"] }] });
+  if (!path) return;
+  const answer = await promptDialog("Import", [
+    { name: "mode", label: "How", options: [["merge", "Add to my projects (same items are updated)"], ["replace", "Replace everything"]], value: "merge" },
+  ], "Import");
+  if (!answer) return;
+  if (answer.mode === "replace" && !(await confirmDialog("Replace all data?", "Every project now in OpenBoard is deleted first. Export a copy before, if unsure.", "Replace"))) return;
+  try {
+    const summary = await invoke("import_from_file", { path: typeof path === "string" ? path : path.path, mode: answer.mode });
+    toast(`Imported ${summary.projects} projects and ${summary.tasks} work items.`);
+    await reload();
+  } catch (error) {
+    toast(String(error), true);
+  }
+}
+
+// ---------------------------------------------------------------- small helpers
+
+function setLayout(layout) {
+  S.layout = layout;
+  localStorage.setItem("layout", layout);
+  setView("board");
+}
+
+function toggleSidebar() {
+  const hidden = localStorage.getItem("sidebar") === "hidden";
+  localStorage.setItem("sidebar", hidden ? "shown" : "hidden");
+  applyTheme();
+}
+
+function stepProject(step) {
+  const index = S.projects.findIndex((p) => p.id === S.projectId);
+  const next = S.projects[(index + step + S.projects.length) % S.projects.length];
+  if (next) openProject(next.id);
+}
+
+let toastTimer = null;
+function toast(message, error = false) {
+  const node = $("#toast");
+  node.textContent = message;
+  node.classList.toggle("error", error);
+  node.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (node.hidden = true), error ? 6000 : 2600);
+}
+
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function shortDate(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  const sameYear = y === new Date().getFullYear();
+  return date.toLocaleDateString(undefined, sameYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" });
+}
+function dateTime(millis) {
+  return new Date(millis).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+// ---------------------------------------------------------------- events
+
+document.addEventListener("click", async (event) => {
+  const target = event.target;
+  if (!target.closest("#menu")) closeMenu();
+  if (target.id === "overlay") return closeOverlay();
+
+  const link = target.closest("a[data-link]");
+  if (link) {
+    event.preventDefault();
+    return invoke("open_link", { url: link.getAttribute("href") }).catch((error) => toast(String(error), true));
+  }
+  const copy = target.closest("[data-copy]");
+  if (copy) {
+    navigator.clipboard.writeText(copy.parentElement.querySelector("code").textContent);
+    return toast("Copied.");
+  }
+  if (target.closest("#overlay")) return;
+
+  const action = target.closest("[data-action]")?.dataset.action;
+  const taskNode = target.closest("[data-task]");
+  const inPanel = target.closest("#panel");
+
+  if (action) return runAction(action, target, event);
+  if (target.closest("[data-fold]")) {
+    const key = target.closest("[data-fold]").dataset.fold;
+    S.folded[key] = !S.folded[key];
+    localStorage.setItem("folded", JSON.stringify(S.folded));
+    return renderSidebar();
+  }
+  const layout = target.closest("[data-layout]");
+  if (layout) return setLayout(layout.dataset.layout);
+  const project = target.closest("[data-project]");
+  if (project) return openProject(project.dataset.project, project.dataset.goto ?? (S.view === "projects" ? "board" : undefined));
+  const view = target.closest("[data-view]");
+  if (view) {
+    if (view.dataset.view === "board") S.filter = { label: null, module: null };
+    return setView(view.dataset.view);
+  }
+  const module = target.closest("[data-module]");
+  if (module && !target.closest("input")) {
+    S.filter = { label: null, module: module.dataset.module };
+    return setView("board");
+  }
+  const label = target.closest("[data-label]");
+  if (label) {
+    S.filter = { module: null, label: label.dataset.label };
+    return setView("board");
+  }
+  if (inPanel) return panelClick(target);
+  const swatch = target.closest("[data-color]");
+  if (swatch) return swatchClick(swatch);
+  if (taskNode) return selectTask(taskNode.dataset.task);
+});
+
+async function runAction(action, target, event) {
+  const id = S.selectedId;
+  switch (action) {
+    case "new-task": return newTaskDialog();
+    case "new-project": return newProjectDialog();
+    case "search": return openPalette();
+    case "close-panel": await flushPending(); S.selectedId = null; return render();
+    case "filter-menu": return filterMenu(target.closest("button"));
+    case "clear-module": S.filter.module = null; return render();
+    case "clear-label": S.filter.label = null; return render();
+    case "new-lane": return newLane();
+    case "lane-menu": return laneMenu(target.closest("button"), target.closest("[data-lane]").dataset.lane);
+    case "lane-add": return inlineAdd(target.closest("[data-lane]"));
+    case "task-menu": return taskMenu(target.closest("button"), id);
+    case "pin-task": return togglePin("task", id);
+    case "toggle-notes": return toggleNotes();
+    case "clear-due": return updateTask(id, { due_date: null });
+    case "pin-module": return togglePin("module", target.closest("[data-module-row]").dataset.moduleRow);
+    case "delete-module": {
+      const m = moduleById(target.closest("[data-module-row]").dataset.moduleRow);
+      if (await confirmDialog(`Delete ${m.name}?`, "Its work items stay, without a module.", "Delete")) {
+        await api("delete_module", { id: m.id });
+        await loadProject();
+      }
+      return;
+    }
+    case "delete-label": {
+      const l = labelById(target.closest("[data-label-row]").dataset.labelRow);
+      if (await confirmDialog(`Delete the label ${l.name}?`, "It comes off every work item that has it.", "Delete")) {
+        await api("delete_label", { id: l.id });
+        await loadProject();
+      }
+      return;
+    }
+    case "restore-task": return restoreTask(target.closest("[data-task-row]").dataset.taskRow);
+    case "delete-task": return deleteTask(target.closest("[data-task-row]").dataset.taskRow);
+    case "project-up":
+    case "project-down": {
+      const row = target.closest("[data-project-row]").dataset.projectRow;
+      const index = S.allProjects.findIndex((p) => p.id === row);
+      await api("move_project", { id: row, index: index + (action === "project-up" ? -1 : 1) });
+      return reload().then(() => setView("projects"));
+    }
+    case "project-archive": return archiveProject(target.closest("[data-project-row]").dataset.projectRow).then(() => setView("projects"));
+    case "project-restore": {
+      await api("set_project_archived", { id: target.closest("[data-project-row]").dataset.projectRow, archived: false });
+      return reload().then(() => setView("projects"));
+    }
+    case "export-all": return exportData();
+    case "export-project": return exportData(S.projectId);
+    case "import": return importData();
+    case "archive-project": return archiveProject(S.projectId);
+    case "delete-project": {
+      const p = project();
+      const answer = await promptDialog(`Delete ${p.name} for good?`, [{ name: "name", label: "Type its name", placeholder: p.name }], "Delete");
+      if (!answer) return;
+      if (answer.name.trim() !== p.name) return toast("The name didn't match; nothing was deleted.", true);
+      await api("delete_project", { id: p.id });
+      return reload();
+    }
+    case "theme-clear": return saveProject({ theme_colors: [] });
+    case "lane-up":
+    case "lane-down": {
+      const laneId = target.closest("[data-lane-row]").dataset.laneRow;
+      const index = S.lanes.findIndex((l) => l.id === laneId);
+      return moveLane(laneId, index + (action === "lane-up" ? -1 : 1));
+    }
+    case "lane-delete": return deleteLane(target.closest("[data-lane-row]").dataset.laneRow);
+  }
+}
+
+function inlineAdd(laneNode) {
+  const cards = $(".lane-cards", laneNode);
+  if ($(".lane-add", laneNode)) return $(".lane-add input", laneNode).focus();
+  cards.insertAdjacentHTML("beforebegin", `<div class="lane-add"><input class="field" placeholder="Title, then Enter"></div>`);
+  const input = $(".lane-add input", laneNode);
+  input.focus();
+  input.onkeydown = async (event) => {
+    if (event.key === "Escape") { event.stopPropagation(); input.parentElement.remove(); }
+    if (event.key === "Enter" && input.value.trim()) {
+      const title = input.value;
+      input.value = "";
+      await api("create_task", { lane_id: laneNode.dataset.lane, title, at_top: true });
+      S.tasks = await api("tasks", { project_id: S.projectId });
+      const keep = document.activeElement === input;
+      render();
+      if (keep) inlineAdd(document.querySelector(`.lane[data-lane="${laneNode.dataset.lane}"]`));
+    }
+  };
+  input.onblur = () => setTimeout(() => !input.value && input.parentElement?.remove(), 150);
+}
+
+async function panelClick(target) {
+  const tab = target.closest("[data-tab]");
+  if (tab) {
+    await flushPending();
+    S.panelTab = tab.dataset.tab;
+    return renderPanel();
+  }
+  const pick = target.closest("[data-toggle-label]");
+  if (pick) {
+    const task = taskById(S.selectedId);
+    const id = pick.dataset.toggleLabel;
+    const ids = task.label_ids.includes(id) ? task.label_ids.filter((l) => l !== id) : [...task.label_ids, id];
+    const saved = await api("set_task_labels", { task_id: task.id, label_ids: ids });
+    replaceTask(saved);
+    return render();
+  }
+  const check = target.closest("input[type=checkbox][data-line]");
+  if (check) {
+    const task = taskById(S.selectedId);
+    const notes = toggleCheck(S.pending?.notes ?? task.notes, Number(check.dataset.line));
+    return updateTask(task.id, { notes });
+  }
+  if (target.closest("[data-notes-view]") && !window.getSelection().toString()) return toggleNotes(true);
+}
+
+function toggleNotes(on = !S.editingNotes) {
+  if (!on) flushPending();
+  S.editingNotes = on;
+  renderPanel();
+  if (on) {
+    const area = $("#panel [data-notes]");
+    area?.focus();
+    area?.setSelectionRange(area.value.length, area.value.length);
+  }
+}
+
+function swatchClick(swatch) {
+  const row = swatch.closest("[data-label-row]");
+  if (row) {
+    const label = labelById(row.dataset.labelRow);
+    return api("update_label", { label: { ...label, color: swatch.dataset.color } }).then(loadProject);
+  }
+  if (swatch.closest("[data-project-color]")) return saveProject({ color: swatch.dataset.color });
+}
+
+async function saveProject(changes) {
+  const p = project();
+  if (!p) return;
+  try {
+    await api("update_project", { project: { ...p, ...changes } });
+  } catch {
+    // shown as a toast
+  }
+  await reload();
+}
+
+document.addEventListener("input", (event) => {
+  const target = event.target;
+  if (target.matches("#panel [data-title]")) {
+    editText("title", target.value.replace(/\n/g, " "));
+    growTitle();
+  } else if (target.matches("#panel [data-notes]")) {
+    editText("notes", target.value);
+  } else if (target.matches("[data-project-field=theme_intensity]")) {
+    document.documentElement.style.setProperty("--theme-strength", String(target.value / 100));
+  }
+});
+
+document.addEventListener("change", async (event) => {
+  const target = event.target;
+  const id = S.selectedId;
+  if (target.matches("#panel [data-prop]")) {
+    const prop = target.dataset.prop;
+    if (prop === "lane") return moveTask(id, target.value, 0);
+    if (prop === "priority") return updateTask(id, { priority: target.value });
+    if (prop === "kind") return updateTask(id, { kind: target.value });
+    if (prop === "due_date") return updateTask(id, { due_date: target.value || null });
+    if (prop === "module") return updateTask(id, { module_id: target.value || null });
+  }
+  const field = target.dataset.projectField;
+  if (field) {
+    const value = field === "theme_intensity" ? Number(target.value) : field === "key" ? target.value.trim().toUpperCase() : target.value;
+    return saveProject({ [field]: value });
+  }
+  if (target.dataset.themeIndex !== undefined) {
+    const p = project();
+    const colors = [...(p.theme_colors ?? [])];
+    const index = Math.min(Number(target.dataset.themeIndex), colors.length);
+    colors[index] = target.value;
+    return saveProject({ theme_colors: colors.slice(0, 3) });
+  }
+  const moduleRow = target.closest("[data-module-row]");
+  if (moduleRow) {
+    const m = moduleById(moduleRow.dataset.moduleRow);
+    const changes = target.matches("[data-module-name]") ? { name: target.value } : { description: target.value };
+    await api("update_module", { module: { ...m, ...changes } }).catch(() => {});
+    return loadProject();
+  }
+  const labelRow = target.closest("[data-label-row]");
+  if (labelRow && target.matches("[data-label-name]")) {
+    await api("update_label", { label: { ...labelById(labelRow.dataset.labelRow), name: target.value } }).catch(() => {});
+    return loadProject();
+  }
+  const laneRow = target.closest("[data-lane-row]");
+  if (laneRow) {
+    const laneId = laneRow.dataset.laneRow;
+    if (target.matches("[data-lane-name]")) await api("rename_lane", { id: laneId, name: target.value }).catch(() => {});
+    if (target.matches("[data-lane-status]")) await api("set_lane_status", { id: laneId, status: target.value }).catch(() => {});
+    return loadProject();
+  }
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target.closest("[data-form]");
+  if (!form) return;
+  event.preventDefault();
+  const name = form.elements.name.value.trim();
+  if (!name) return;
+  try {
+    if (form.dataset.form === "new-module") await api("create_module", { project_id: S.projectId, name, description: "" });
+    if (form.dataset.form === "new-label") {
+      const used = new Set(S.labels.map((l) => l.color));
+      const color = Object.keys(COLORS).find((c) => !used.has(c)) ?? "blue";
+      await api("create_label", { project_id: S.projectId, name, color });
+    }
+    await loadProject();
+    $(`[data-form="${form.dataset.form}"] input`)?.focus();
+  } catch {
+    // shown as a toast
+  }
+});
+
+document.addEventListener("focusout", (event) => {
+  if (event.target.matches("#panel [data-title], #panel [data-notes]")) {
+    flushPending().then(() => {
+      if (event.target.matches("[data-notes]") && !$("#panel")?.contains(event.relatedTarget)) {
+        S.editingNotes = false;
+        renderPanel();
+      }
+    });
+  }
+});
+
+document.addEventListener("contextmenu", (event) => {
+  if (isTyping(event.target)) return;
+  event.preventDefault();
+  const task = event.target.closest("[data-task]");
+  if (task && !event.target.closest("#panel")) {
+    selectTask(task.dataset.task);
+    return taskMenu({ x: event.clientX, y: event.clientY }, task.dataset.task);
+  }
+  const project = event.target.closest("[data-project], [data-project-menu]");
+  if (project) return projectMenu({ x: event.clientX, y: event.clientY }, project.dataset.project ?? S.projectId);
+  const lane = event.target.closest(".lane-head");
+  if (lane) return laneMenu({ x: event.clientX, y: event.clientY }, lane.closest("[data-lane]").dataset.lane);
+});
+
+// ---------------------------------------------------------------- keyboard
+
+document.addEventListener("keydown", (event) => {
+  const ctrl = event.ctrlKey || event.metaKey;
+  const key = event.key;
+  const typing = isTyping(event.target);
+
+  if (key === "Escape") {
+    if (closeMenu() || closeOverlay()) return event.preventDefault();
+    if (typing && event.target.closest("#panel")) {
+      event.target.blur();
+      return;
+    }
+    if (S.selectedId) {
+      flushPending();
+      S.selectedId = null;
+      return render();
+    }
+    return;
+  }
+  if (!$("#overlay").hidden) return;
+
+  // Notes: Ctrl+B and Ctrl+I wrap the selection.
+  if (ctrl && (key === "b" || key === "i") && event.target.matches("#panel [data-notes]")) {
+    event.preventDefault();
+    const area = event.target;
+    const mark = key === "b" ? "**" : "*";
+    const { selectionStart: start, selectionEnd: end, value } = area;
+    area.setRangeText(mark + value.slice(start, end) + mark, start, end, "end");
+    if (start === end) area.setSelectionRange(start + mark.length, start + mark.length);
+    editText("notes", area.value);
+    return;
+  }
+  if (key === "Enter" && !event.shiftKey && event.target.matches("#panel [data-title]")) {
+    event.preventDefault();
+    event.target.blur();
+    return;
+  }
+
+  const id = S.selectedId;
+  const shortcuts = [
+    [ctrl && !event.shiftKey && key.toLowerCase() === "k", () => openPalette()],
+    [ctrl && !event.shiftKey && key.toLowerCase() === "n", () => newTaskDialog()],
+    [ctrl && event.shiftKey && key.toLowerCase() === "n", () => newProjectDialog()],
+    [ctrl && !event.shiftKey && key.toLowerCase() === "p", () => setView("projects")],
+    [ctrl && key === "\\", () => toggleSidebar()],
+    [ctrl && event.shiftKey && key.toLowerCase() === "l", () => setLayout(S.layout === "kanban" ? "list" : "kanban")],
+    [ctrl && event.altKey && key === "ArrowRight", () => stepProject(1)],
+    [ctrl && event.altKey && key === "ArrowLeft", () => stepProject(-1)],
+    [ctrl && !event.altKey && /^[1-9]$/.test(key), () => openProject(S.projects[Number(key) - 1]?.id)],
+    [ctrl && key === "Enter" && id && !event.target.matches("[data-notes]"), () => markDone(id)],
+    [ctrl && key === "]" && id, () => moveTaskBy(id, 1)],
+    [ctrl && key === "[" && id, () => moveTaskBy(id, -1)],
+    [ctrl && event.shiftKey && key.toLowerCase() === "a" && id && !typing, () => archiveTask(id)],
+    [key === "F2" && id, () => selectTask(id, { focusTitle: true })],
+    [!typing && !ctrl && key.startsWith("Arrow") && S.view === "board", () => moveSelection(key)],
+    [!typing && key === "Delete" && id, () => deleteTask(id)],
+  ];
+  const hit = shortcuts.find(([when]) => when);
+  if (hit) {
+    event.preventDefault();
+    hit[1]();
+  }
+});
+
+function moveSelection(key) {
+  const tasks = visibleTasks();
+  const current = taskById(S.selectedId);
+  if (!current) return tasks[0] && selectTask(tasks[0].id);
+  const lanes = S.lanes.map((lane) => tasks.filter((t) => t.lane_id === lane.id));
+  let laneIndex = S.lanes.findIndex((l) => l.id === current.lane_id);
+  let row = lanes[laneIndex].findIndex((t) => t.id === current.id);
+  const list = S.layout === "list";
+  if ((key === "ArrowDown" && !list) || (key === "ArrowDown" && list && row < lanes[laneIndex].length - 1)) row = Math.min(row + 1, lanes[laneIndex].length - 1);
+  else if (key === "ArrowUp" && row > 0) row -= 1;
+  else if (key === "ArrowRight" || (list && key === "ArrowDown")) {
+    for (let i = laneIndex + 1; i < lanes.length; i++) if (lanes[i].length) { laneIndex = i; row = list ? 0 : Math.min(row, lanes[i].length - 1); break; }
+  } else if (key === "ArrowLeft" || (list && key === "ArrowUp")) {
+    for (let i = laneIndex - 1; i >= 0; i--) if (lanes[i].length) { laneIndex = i; row = list ? lanes[i].length - 1 : Math.min(row, lanes[i].length - 1); break; }
+  }
+  const next = lanes[laneIndex][row];
+  if (next) {
+    selectTask(next.id);
+    document.querySelector(`#page [data-task="${next.id}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+}
+
+// ---------------------------------------------------------------- drag and drop on the board
+
+let drag = null;
+
+document.addEventListener("dragstart", (event) => {
+  const card = event.target.closest?.(".card[data-task]");
+  if (!card) return;
+  drag = { id: card.dataset.task };
+  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData("text/plain", taskKey(taskById(drag.id)));
+  requestAnimationFrame(() => card.classList.add("dragging"));
+});
+
+document.addEventListener("dragover", (event) => {
+  if (!drag) return;
+  // Near the board's left or right edge, scroll it so lanes out of view can be reached.
+  const board = $(".board");
+  if (board) {
+    const rect = board.getBoundingClientRect();
+    if (event.clientX < rect.left + 60) board.scrollLeft -= 18;
+    else if (event.clientX > rect.right - 60) board.scrollLeft += 18;
+  }
+  const lane = event.target.closest(".lane");
+  document.querySelectorAll(".lane.drop-target").forEach((l) => l !== lane && l.classList.remove("drop-target"));
+  if (!lane) return;
+  event.preventDefault();
+  lane.classList.add("drop-target");
+  const cards = [...lane.querySelectorAll(".card[data-task]")].filter((c) => c.dataset.task !== drag.id);
+  const before = cards.find((c) => {
+    const rect = c.getBoundingClientRect();
+    return event.clientY < rect.top + rect.height / 2;
+  });
+  drag.laneId = lane.dataset.lane;
+  drag.index = before ? cards.indexOf(before) : cards.length;
+  let line = $(".drop-line");
+  if (!line) {
+    line = document.createElement("div");
+    line.className = "drop-line";
+  }
+  const list = $(".lane-cards", lane);
+  if (before) list.insertBefore(line, before);
+  else list.appendChild(line);
+});
+
+document.addEventListener("drop", (event) => {
+  if (!drag?.laneId) return;
+  event.preventDefault();
+  const { id, laneId, index } = drag;
+  endDrag();
+  const task = taskById(id);
+  const tasksInLane = S.tasks.filter((t) => t.lane_id === laneId && t.id !== id);
+  // A filtered board shows only some cards: place the task before the same card in the full lane.
+  const shown = [...document.querySelectorAll(`.lane[data-lane="${laneId}"] .card[data-task]`)].map((c) => c.dataset.task).filter((t) => t !== id);
+  const anchor = shown[index];
+  const fullIndex = anchor ? tasksInLane.findIndex((t) => t.id === anchor) : tasksInLane.length;
+  if (task.lane_id === laneId && S.tasks.filter((t) => t.lane_id === laneId).findIndex((t) => t.id === id) === fullIndex) return;
+  moveTask(id, laneId, Math.max(0, fullIndex));
+});
+
+document.addEventListener("dragend", endDrag);
+
+function endDrag() {
+  drag = null;
+  $(".drop-line")?.remove();
+  document.querySelectorAll(".dragging, .drop-target").forEach((n) => n.classList.remove("dragging", "drop-target"));
+}
+
+// ---------------------------------------------------------------- sidebar width
+
+$("#sidebar-edge").addEventListener("pointerdown", (event) => {
+  const edge = event.currentTarget;
+  edge.setPointerCapture(event.pointerId);
+  const move = (e2) => {
+    const width = Math.max(210, Math.min(320, e2.clientX));
+    document.documentElement.style.setProperty("--sidebar-width", `${width}px`);
+    localStorage.setItem("sidebarWidth", String(width));
+  };
+  edge.addEventListener("pointermove", move);
+  edge.addEventListener("pointerup", () => edge.removeEventListener("pointermove", move), { once: true });
+});
+
+// ---------------------------------------------------------------- start
+
+(async function start() {
+  const width = localStorage.getItem("sidebarWidth");
+  if (width) document.documentElement.style.setProperty("--sidebar-width", `${width}px`);
+  S.info = await invoke("store_info");
+  await reload();
+  // Another connection (the command, an agent over MCP) changed the data: show it.
+  await tauri.event.listen("store-changed", () => reload());
+  window.addEventListener("beforeunload", () => flushPending());
+})();

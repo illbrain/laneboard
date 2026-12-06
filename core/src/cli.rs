@@ -81,14 +81,73 @@ fn take_store_option(args: &mut Vec<String>) -> Option<String> {
 }
 
 fn default_store() -> String {
-    let home = std::env::var("HOME").map(PathBuf::from).unwrap_or_default();
-    let path = home.join("Library/Application Support/OpenBoard/OpenBoard.sqlite");
+    let path = default_store_path();
     // Data kept under the app's previous name comes along the first time.
     let _ = crate::previous::adopt_data(&path);
     path.to_string_lossy().into_owned()
 }
 
+/// Where the app keeps its data unless told otherwise (`--store`, `OPENBOARD_STORE`):
+/// `~/Library/Application Support/OpenBoard/` on macOS, `%APPDATA%\OpenBoard\` on Windows, and
+/// `$XDG_DATA_HOME/OpenBoard/` (or `~/.local/share/OpenBoard/`) elsewhere.
+pub fn default_store_path() -> PathBuf {
+    data_folder(&|name| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from))
+        .join("OpenBoard")
+        .join("OpenBoard.sqlite")
+}
+
+/// The folder that holds per-user app data, from the environment `var` reads.
+fn data_folder(var: &dyn Fn(&str) -> Option<PathBuf>) -> PathBuf {
+    let home = || var("HOME").or_else(|| var("USERPROFILE")).unwrap_or_default();
+    if cfg!(target_os = "macos") {
+        home().join("Library/Application Support")
+    } else if cfg!(windows) {
+        var("APPDATA").unwrap_or_else(|| home().join("AppData").join("Roaming"))
+    } else {
+        var("XDG_DATA_HOME").unwrap_or_else(|| home().join(".local/share"))
+    }
+}
+
 fn fail(message: &str) -> i32 {
     eprintln!("openboard: {message}");
     1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<PathBuf> {
+        let pairs: Vec<(String, PathBuf)> =
+            pairs.iter().map(|(name, value)| (name.to_string(), PathBuf::from(value))).collect();
+        move |name| pairs.iter().find(|(key, _)| key == name).map(|(_, value)| value.clone())
+    }
+
+    #[test]
+    fn data_folder_follows_the_platform() {
+        let folder = data_folder(&env(&[
+            ("HOME", "/home/me"),
+            ("APPDATA", "C:\\Users\\me\\AppData\\Roaming"),
+            ("XDG_DATA_HOME", "/data"),
+        ]));
+        if cfg!(target_os = "macos") {
+            assert_eq!(folder, PathBuf::from("/home/me/Library/Application Support"));
+        } else if cfg!(windows) {
+            assert_eq!(folder, PathBuf::from("C:\\Users\\me\\AppData\\Roaming"));
+        } else {
+            assert_eq!(folder, PathBuf::from("/data"));
+        }
+    }
+
+    #[test]
+    fn data_folder_falls_back_to_the_home_folder() {
+        let folder = data_folder(&env(&[("USERPROFILE", "/home/me")]));
+        if cfg!(target_os = "macos") {
+            assert_eq!(folder, PathBuf::from("/home/me/Library/Application Support"));
+        } else if cfg!(windows) {
+            assert_eq!(folder, PathBuf::from("/home/me").join("AppData").join("Roaming"));
+        } else {
+            assert_eq!(folder, PathBuf::from("/home/me/.local/share"));
+        }
+    }
 }

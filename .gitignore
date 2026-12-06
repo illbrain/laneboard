@@ -16,3 +16,8 @@
 /.claude/
 /site/clips/
 /tools/rename.sh
+/desktop/src-tauri/target/
+/desktop/src-tauri/gen/
+/desktop/preview/target/
+/desktop/preview/node_modules/
+/desktop/preview/package*.json
