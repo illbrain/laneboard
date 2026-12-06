@@ -27,7 +27,70 @@ pub fn get_settings(state: tauri::State<'_, AppState>) -> Settings {
 
 #[tauri::command]
 pub fn set_settings(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
-    state.settings.set(settings)
+    // The PATH entry is the PATH's business: the window can't change what it says.
+    state.settings.set(Settings { terminal_folder: state.settings.get().terminal_folder, ..settings })
+}
+
+#[derive(Serialize)]
+pub struct TerminalCommand {
+    /// "on", "off", or "moved" (an entry Laneboard made points at a folder the exe has left).
+    state: &'static str,
+    folder: String,
+}
+
+fn exe_folder() -> Result<String, String> {
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    Ok(exe.parent().ok_or("The app has no folder.")?.to_string_lossy().into_owned())
+}
+
+/// Whether `laneboard` works in terminals: the exe's folder is on the user PATH.
+#[tauri::command]
+pub fn terminal_command(state: tauri::State<'_, AppState>) -> Result<TerminalCommand, String> {
+    let folder = exe_folder()?;
+    #[cfg(windows)]
+    {
+        let (path, _) = crate::user_path::read()?;
+        let previous = state.settings.get().terminal_folder;
+        let state = if crate::user_path::contains(&path, &folder) {
+            "on"
+        } else if previous.is_some_and(|old| crate::user_path::contains(&path, &old)) {
+            "moved"
+        } else {
+            "off"
+        };
+        Ok(TerminalCommand { state, folder })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = state;
+        Ok(TerminalCommand { state: "off", folder })
+    }
+}
+
+/// Puts the exe's folder on the user PATH, or takes it off; an entry for a folder the exe has
+/// left goes either way.
+#[tauri::command]
+pub fn set_terminal_command(state: tauri::State<'_, AppState>, on: bool) -> Result<TerminalCommand, String> {
+    #[cfg(windows)]
+    {
+        use crate::user_path::{with, without};
+        let folder = exe_folder()?;
+        let (old, kind) = crate::user_path::read()?;
+        let previous = state.settings.get().terminal_folder;
+        let mut path = previous.as_deref().map_or_else(|| old.clone(), |previous| without(&old, previous));
+        path = if on { with(&path, &folder) } else { without(&path, &folder) };
+        if path != old {
+            crate::user_path::write(&path, kind)?;
+        }
+        let settings = state.settings.get();
+        state.settings.set(Settings { terminal_folder: on.then(|| folder.clone()), ..settings })?;
+        terminal_command(state)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (state, on);
+        Err("Only on Windows.".into())
+    }
 }
 
 #[tauri::command]

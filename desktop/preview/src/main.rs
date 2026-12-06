@@ -11,6 +11,10 @@ mod dispatch;
 #[path = "../../src-tauri/src/settings.rs"]
 #[allow(dead_code)]
 mod settings;
+// Only for its tests: the preview has no PATH to change.
+#[cfg(test)]
+#[path = "../../src-tauri/src/user_path.rs"]
+mod user_path;
 
 use std::path::{Path, PathBuf};
 
@@ -169,6 +173,10 @@ fn invoke(
             dispatch::reply(store.import_json(json, ImportMode::Replace))
         }
         "open_link" | "open_backups_folder" => Ok(Value::Null),
+        "terminal_command" => Ok(json!({ "state": "off", "folder": "C:\\Tools" })),
+        "set_terminal_command" => Ok(
+            json!({ "state": if args.get("on") == Some(&json!(true)) { "on" } else { "off" }, "folder": "C:\\Tools" }),
+        ),
         "get_settings" => serde_json::to_value(settings.get()).map_err(|error| error.to_string()),
         "set_settings" => {
             let new = serde_json::from_value(args.get("settings").cloned().unwrap_or_default())

@@ -164,6 +164,7 @@ const S = {
   folded: JSON.parse(localStorage.getItem("folded") || "{}"),
   info: null,
   settings: null, // from settings.json
+  terminal: null, // whether `laneboard` is on the PATH: { state, folder }
   settingsTab: localStorage.getItem("settingsTab") || "general",
   backFromSettings: "board",
 };
@@ -657,7 +658,9 @@ function renderAppSettings(page) {
       <code style="user-select:text;flex:1;display:block;padding:10px;background:var(--lane);border-radius:8px;font:12.5px var(--mono);white-space:pre-wrap;overflow-wrap:anywhere">${e(line)}</code>
       <button class="btn small" data-action="copy-mcp">Copy</button></div>
     <div class="section-title">Command</div>
-    <p style="color:var(--text-2)">With arguments, <code>Laneboard.exe</code> is the <code>laneboard</code> command: <code>Laneboard.exe tasks WEB</code>, <code>Laneboard.exe help</code>.</p>`;
+    <div class="rows" id="terminal-command">${terminalRow()}</div>
+    <p style="color:var(--text-2)">With arguments, <code>Laneboard.exe</code> is the <code>laneboard</code> command: <code>laneboard tasks WEB</code>, <code>laneboard help</code>.</p>`;
+    setTimeout(loadTerminalCommand);
   } else {
     body = `<div class="rows">
       ${settingRow(`Laneboard ${S.info?.version ?? ""}`, "A small project manager for one person. Based on OpenBoard for Mac. MIT license.", `<button class="btn small" data-action="open-releases">Release notes</button>`)}
@@ -666,6 +669,40 @@ function renderAppSettings(page) {
   page.innerHTML = `<div class="page-head"><h1>Settings</h1><button class="btn ghost icon small" data-action="close-settings" title="Close (Esc)">${ICON.close}</button></div>
     <nav class="settings-tabs">${tabs}</nav>
     <div class="page-body"><div class="settings">${body}</div></div>`;
+}
+
+function terminalRow() {
+  const t = S.terminal;
+  const hint = !t
+    ? "Checking…"
+    : t.state === "moved"
+      ? "Laneboard has moved since it was added. Turn this off and on, or click Update, to use the new folder."
+      : `Adds ${t.folder} to your PATH (yours only, no admin rights). Terminals opened afterwards find it.`;
+  const update = t?.state === "moved" ? `<button class="btn small" data-action="terminal-update">Update</button>` : "";
+  return settingRow("Use laneboard in terminals", hint,
+    `<div style="display:flex;gap:8px;align-items:center">${update}<input type="checkbox" class="toggle" data-terminal${t?.state === "on" ? " checked" : ""}${t ? "" : " disabled"}></div>`);
+}
+
+async function loadTerminalCommand() {
+  try {
+    S.terminal = await invoke("terminal_command");
+  } catch (error) {
+    S.terminal = null;
+    return toast(String(error), true);
+  }
+  const node = $("#terminal-command");
+  if (node) node.innerHTML = terminalRow();
+}
+
+async function setTerminalCommand(on) {
+  try {
+    S.terminal = await invoke("set_terminal_command", { on });
+    toast(on ? "Open a new terminal and try: laneboard projects" : "Removed from your PATH.");
+  } catch (error) {
+    toast(String(error), true);
+  }
+  const node = $("#terminal-command");
+  if (node) node.innerHTML = terminalRow();
 }
 
 function openSettings(tab) {
@@ -1473,6 +1510,7 @@ async function runAction(action, target, event) {
       return reload().then(() => setView("projects"));
     }
     case "open-settings": return openSettings();
+    case "terminal-update": return setTerminalCommand(true);
     case "close-settings": return closeSettings();
     case "reset-sidebar":
       localStorage.removeItem("sidebarWidth");
@@ -1615,6 +1653,7 @@ document.addEventListener("change", async (event) => {
       : target.value;
     return setPref(target.dataset.pref, value);
   }
+  if ("terminal" in target.dataset) return setTerminalCommand(target.checked);
   if (target.dataset.setting) {
     const settings = { ...(S.settings ?? {}), [target.dataset.setting]: target.checked };
     try {
