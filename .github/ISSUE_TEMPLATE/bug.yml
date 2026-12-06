@@ -1,0 +1,44 @@
+name: Bug
+description: Something doesn't work as it should.
+labels: ["bug", "triage"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. A screenshot helps for anything you see.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a project
+        2. Drag a card to Done
+        3. …
+  - type: input
+    id: version
+    attributes:
+      label: Laneboard version
+      description: All projects (Ctrl+P) shows it under Data, or take the release you downloaded.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows
+      options: ["Windows 11", "Windows 10", "Other"]
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: ["The window", "The laneboard command", "MCP / an agent", "Import or export", "Starting the app", "Other"]
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Error messages (copy the text), whether Smart App Control or SmartScreen is on, how the data got there.

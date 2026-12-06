@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: OpenBoard for Mac
+    url: https://github.com/igorsyrbu/openboard
+    about: Laneboard started from it. Issues with the Mac app belong there.
