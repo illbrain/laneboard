@@ -26,15 +26,52 @@ jobs:
     with:
       version: ${{ github.ref_name }}
 
-  publish:
+  # Signs Laneboard.exe through SignPath (free code signing for open source, certificate by
+  # SignPath Foundation; see CODE_SIGNING.md). Runs once the repository variables
+  # SIGNPATH_ORGANIZATION_ID and SIGNPATH_PROJECT_SLUG and the secret SIGNPATH_API_TOKEN are set;
+  # until then releases go out unsigned. Each signing request waits for a person to approve it.
+  sign:
     needs: build
+    if: vars.SIGNPATH_ORGANIZATION_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Version
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - name: Sign through SignPath
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: laneboard-exe
+          github-artifact-id: ${{ needs.build.outputs.artifact-id }}
+          wait-for-completion: true
+          # A person approves each request; give them a day.
+          wait-for-completion-timeout-in-seconds: 86400
+          output-artifact-directory: signed
+          parameters: |
+            version: ${{ toJSON(steps.version.outputs.version) }}
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: Laneboard-signed
+          path: signed/Laneboard.exe
+
+  publish:
+    needs: [build, sign]
+    # Signed when signing is set up, unsigned until then; never when signing failed.
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.sign.result != 'failure' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
-          name: Laneboard-windows
+          name: ${{ needs.sign.result == 'success' && 'Laneboard-signed' || 'Laneboard-windows' }}
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,4 +83,5 @@ jobs:
           prerelease=()
           [[ "$version" == *-* ]] && prerelease=(--prerelease)
           gh release create "$GITHUB_REF_NAME" Laneboard.exe Laneboard.exe.sha256 "Laneboard-$version-windows.zip" \
-            --repo "$GITHUB_REPOSITORY" --title "Laneboard $version" --generate-notes --verify-tag "${prerelease[@]}"
+            --repo "$GITHUB_REPOSITORY" --title "Laneboard $version" --generate-notes --verify-tag "${prerelease[@]}" \
+            --notes "[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/main/CODE_SIGNING.md)"
