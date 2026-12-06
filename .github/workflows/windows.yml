@@ -57,8 +57,10 @@ jobs:
         shell: bash
         run: |
           exe=desktop/src-tauri/target/release/OpenBoard.exe
-          store="$RUNNER_TEMP/check.sqlite"
-          "$exe" --store "$store" projects
+          # A window program, so its output must still come through a pipe, as for agents over MCP.
+          "$exe" help | grep -q "openboard mcp"
+          # The command refuses a store the app never made; it says so and exits 1.
+          ! "$exe" --store "$RUNNER_TEMP/none.sqlite" projects
           ls -l "$exe"
           echo "::notice title=Size::OpenBoard.exe is $(( $(stat -c %s "$exe") / 1024 )) KB"
       - uses: actions/upload-artifact@v5
