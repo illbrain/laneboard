@@ -13,6 +13,10 @@ mod dispatch;
 mod settings;
 // Only for its tests: the preview has no PATH to change.
 #[cfg(test)]
+#[path = "../../src-tauri/src/update.rs"]
+#[allow(dead_code)]
+mod update;
+#[cfg(test)]
 #[path = "../../src-tauri/src/user_path.rs"]
 mod user_path;
 
@@ -173,6 +177,14 @@ fn invoke(
             dispatch::reply(store.import_json(json, ImportMode::Replace))
         }
         "open_link" | "open_backups_folder" => Ok(Value::Null),
+        // Checking by hand finds a made-up release, so the notice can be seen; at start, nothing.
+        "check_for_update" => Ok(if args.get("force") == Some(&json!(true)) {
+            json!({ "version": "9.9.9", "notes": "## What's new\n- Faster board\n- **Fixed** a crash", "page": "https://github.com/illbrain/laneboard/releases/latest", "can_install": false })
+        } else {
+            Value::Null
+        }),
+        "skip_update" => Ok(Value::Null),
+        "install_update" => Err("The preview doesn't update itself.".into()),
         "terminal_command" => Ok(json!({ "state": "off", "folder": "C:\\Tools" })),
         "set_terminal_command" => Ok(
             json!({ "state": if args.get("on") == Some(&json!(true)) { "on" } else { "off" }, "folder": "C:\\Tools" }),
