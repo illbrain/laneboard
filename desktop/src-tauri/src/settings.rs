@@ -18,11 +18,33 @@ pub struct Settings {
     /// The folder Laneboard put on the user PATH, to find its entry again if the exe moves. Only
     /// `set_terminal_command` changes it.
     pub terminal_folder: Option<String>,
+    /// When Laneboard last asked GitHub for a release (seconds since 1970), so it asks at most
+    /// once a day; and the version the user chose to skip. Rust keeps both.
+    pub last_update_check: Option<u64>,
+    pub skipped_version: Option<String>,
+}
+
+impl Settings {
+    /// `self` as the window sent it, with what only Rust changes taken from `current`.
+    pub fn keeping_rust_fields(self, current: Settings) -> Settings {
+        Settings {
+            terminal_folder: current.terminal_folder,
+            last_update_check: current.last_update_check,
+            skipped_version: current.skipped_version,
+            ..self
+        }
+    }
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { automatic_backups: true, check_for_updates: true, terminal_folder: None }
+        Self {
+            automatic_backups: true,
+            check_for_updates: true,
+            terminal_folder: None,
+            last_update_check: None,
+            skipped_version: None,
+        }
     }
 }
 

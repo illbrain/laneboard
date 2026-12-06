@@ -20,12 +20,16 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Both come with Tauri already: updates compare versions and check downloads with them.
+semver = "1"
+sha2 = "0.11"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_System_Console",
     "Win32_System_Registry",
+    "Win32_Networking_WinHttp",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

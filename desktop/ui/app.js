@@ -613,6 +613,7 @@ function renderAppSettings(page) {
       ${settingRow("Open at start", "What Laneboard shows when it starts.", prefSelect("launch", [["last", "Where I left off"], ["overview", "Overview"], ["board", "Work items"]]))}
       ${settingRow("Add new work items", "In their lane, from the + buttons and Ctrl+N.", prefSelect("newAtTop", [[true, "At the top"], [false, "At the bottom"]], "bool"))}
       ${settingRow("Ask before deleting work items", "Archiving never asks: it can be undone.", prefToggle("confirmDeletes"))}
+      ${settingRow("Check for updates", "Once a day at start, Laneboard asks GitHub for its latest version. Nothing else is sent.", `<input type="checkbox" class="toggle" data-setting="check_for_updates"${S.settings?.check_for_updates ?? true ? " checked" : ""}>`)}
     </div>`;
   } else if (tab === "appearance") {
     body = `<div class="rows">
@@ -663,7 +664,7 @@ function renderAppSettings(page) {
     setTimeout(loadTerminalCommand);
   } else {
     body = `<div class="rows">
-      ${settingRow(`Laneboard ${S.info?.version ?? ""}`, "A small project manager for one person. Based on OpenBoard for Mac. MIT license.", `<button class="btn small" data-action="open-releases">Release notes</button>`)}
+      ${settingRow(`Laneboard ${S.info?.version ?? ""}`, "A small project manager for one person. Based on OpenBoard for Mac. MIT license.", `<div style="display:flex;gap:8px"><button class="btn small" data-action="check-updates">Check for updates</button><button class="btn small" data-action="open-releases">Release notes</button></div>`)}
     </div>`;
   }
   page.innerHTML = `<div class="page-head"><h1>Settings</h1><button class="btn ghost icon small" data-action="close-settings" title="Close (Esc)">${ICON.close}</button></div>
@@ -703,6 +704,60 @@ async function setTerminalCommand(on) {
   }
   const node = $("#terminal-command");
   if (node) node.innerHTML = terminalRow();
+}
+
+// ---------------------------------------------------------------- updates (#7)
+
+async function checkForUpdate(force) {
+  let found;
+  try {
+    found = await invoke("check_for_update", { force });
+  } catch (error) {
+    if (force) toast(String(error), true);
+    return;
+  }
+  if (found) showUpdate(found);
+  else if (force) toast(`Laneboard ${S.info?.version ?? ""} is the latest version.`);
+}
+
+function showUpdate(update) {
+  const node = $("#update");
+  const action = update.can_install
+    ? `<button class="btn primary small" data-update="install">Update and restart</button>`
+    : `<button class="btn primary small" data-update="page">Download…</button>`;
+  node.innerHTML = `<div class="update-head"><strong>Laneboard ${e(update.version)} is available</strong>
+      <button class="btn ghost icon small" data-update="later" title="Later">${ICON.close}</button></div>
+    <div class="update-notes md">${renderMarkdown(update.notes) || "<p>No release notes.</p>"}</div>
+    ${update.can_install ? "" : `<p class="update-hint">Laneboard can't replace itself in this folder: download the new version and put it in place of this one.</p>`}
+    <div class="update-actions"><button class="btn ghost small" data-update="skip">Skip this version</button>
+      <span style="flex:1"></span><button class="btn small" data-update="later">Later</button>${action}</div>`;
+  node.dataset.version = update.version;
+  node.dataset.page = update.page;
+  node.hidden = false;
+}
+
+async function updateAction(what, button) {
+  const node = $("#update");
+  if (what === "later") node.hidden = true;
+  if (what === "skip") {
+    node.hidden = true;
+    await invoke("skip_update", { version: node.dataset.version }).catch((error) => toast(String(error), true));
+  }
+  if (what === "page") {
+    await invoke("open_link", { url: node.dataset.page }).catch((error) => toast(String(error), true));
+  }
+  if (what === "install") {
+    flushPending();
+    button.disabled = true;
+    button.textContent = "Downloading…";
+    try {
+      await invoke("install_update");
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Update and restart";
+      toast(String(error), true);
+    }
+  }
 }
 
 function openSettings(tab) {
@@ -1122,6 +1177,7 @@ const COMMANDS = [
   ["Project settings", "", () => setView("settings")],
   ["All projects", "Ctrl+P", () => setView("projects")],
   ["Settings", "Ctrl+,", () => openSettings()],
+  ["Check for updates", "", () => checkForUpdate(true)],
   ["Back up now", "", () => api("back_up_now").then(() => toast("Backed up."))],
   ["Show Kanban", "", () => setLayout("kanban")],
   ["Show List", "", () => setLayout("list")],
@@ -1423,6 +1479,8 @@ document.addEventListener("click", async (event) => {
   const inPanel = target.closest("#panel");
 
   if (action) return runAction(action, target, event);
+  const updateButton = target.closest("[data-update]");
+  if (updateButton) return updateAction(updateButton.dataset.update, updateButton);
   const settingsTab = target.closest("[data-settings-tab]");
   if (settingsTab) return openSettings(settingsTab.dataset.settingsTab);
   const gotoSettings = target.closest("[data-goto-settings]");
@@ -1511,6 +1569,7 @@ async function runAction(action, target, event) {
     }
     case "open-settings": return openSettings();
     case "terminal-update": return setTerminalCommand(true);
+    case "check-updates": return checkForUpdate(true);
     case "close-settings": return closeSettings();
     case "reset-sidebar":
       localStorage.removeItem("sidebarWidth");
@@ -1935,4 +1994,5 @@ $("#sidebar-edge").addEventListener("pointerdown", (event) => {
   // Another connection (the command, an agent over MCP) changed the data: show it.
   await tauri.event.listen("store-changed", () => reload());
   window.addEventListener("beforeunload", () => flushPending());
+  setTimeout(() => checkForUpdate(false), 3000);
 })();

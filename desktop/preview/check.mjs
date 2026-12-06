@@ -131,6 +131,13 @@ await page.click("[data-settings-tab=agents]");
 await page.check("[data-terminal]");
 check("the laneboard command can be put on the PATH", await page.isChecked("[data-terminal]"));
 await page.uncheck("[data-terminal]");
+await page.click("[data-settings-tab=about]");
+await page.click('[data-action="check-updates"]');
+await page.waitForSelector("#update:not([hidden])");
+check("a newer release shows with its notes", (await page.textContent("#update")).includes("9.9.9 is available"));
+await page.screenshot({ path: `${out}/update.png` });
+await page.click('#update [data-update="later"] >> nth=1');
+check("Later hides the update notice", await page.isHidden("#update"));
 await page.click("[data-settings-tab=data]");
 await page.screenshot({ path: `${out}/settings.png` });
 

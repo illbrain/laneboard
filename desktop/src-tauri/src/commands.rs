@@ -2,7 +2,7 @@
 //! names a `ProjectStore` method and passes its arguments as JSON, so the window speaks the same
 //! types the core exports (snake_case fields, lowercase enums).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use laneboard_core::{ImportMode, ProjectStore};
@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::dispatch::{Args, Reply, call, reply};
 use crate::settings::{Settings, SettingsFile};
+use crate::update::{self, Update};
 
 pub struct AppState {
     pub store: Arc<ProjectStore>,
@@ -18,6 +19,77 @@ pub struct AppState {
     pub settings: Arc<SettingsFile>,
     /// The file the last import dialog picked.
     pub chosen_import: std::sync::Mutex<Option<PathBuf>>,
+    /// The release the last update check found: `install_update` installs only this.
+    pub update: std::sync::Mutex<Option<Update>>,
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs())
+}
+
+/// Asks GitHub whether there's a newer Laneboard. Without `force` (at start) only when the setting
+/// allows it, at most once a day, and not for a version the user skipped.
+#[tauri::command]
+pub async fn check_for_update(state: tauri::State<'_, AppState>, force: bool) -> Result<Option<Update>, String> {
+    let settings = state.settings.get();
+    if !force {
+        let due =
+            settings.last_update_check.is_none_or(|last| now().saturating_sub(last) >= update::CHECK_EVERY_SECONDS);
+        if !settings.check_for_updates || !due {
+            return Ok(None);
+        }
+    }
+    let json = fetch(update::LATEST_RELEASE, "application/vnd.github+json").await?;
+    state.settings.set(Settings { last_update_check: Some(now()), ..state.settings.get() })?;
+    let mut found = update::newer_release(&String::from_utf8_lossy(&json), env!("CARGO_PKG_VERSION"))?;
+    if let Some(found) = found.as_mut() {
+        let folder = exe_folder()?;
+        found.can_install &= update::can_write(Path::new(&folder));
+    }
+    if !force && found.as_ref().is_some_and(|found| settings.skipped_version.as_deref() == Some(&found.version)) {
+        found = None;
+    }
+    *state.update.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = found.clone();
+    Ok(found)
+}
+
+#[tauri::command]
+pub fn skip_update(state: tauri::State<'_, AppState>, version: String) -> Result<(), String> {
+    state.settings.set(Settings { skipped_version: Some(version), ..state.settings.get() }).map(|_| ())
+}
+
+/// Downloads the release `check_for_update` found, checks it, puts it in place of this exe, and
+/// starts it. On any failure the installed exe stays as it was.
+#[tauri::command]
+pub async fn install_update(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let found = state.update.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    let found = found.ok_or("Check for updates first.")?;
+    let (Some(exe_url), Some(checksum_url)) = (found.exe_url, found.checksum_url) else {
+        return Err("This release can't be installed from here: download it from its page.".into());
+    };
+    let checksum =
+        update::parse_checksum(&String::from_utf8_lossy(&fetch(&checksum_url, "application/octet-stream").await?))?;
+    let bytes = fetch(&exe_url, "application/octet-stream").await?;
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    update::replace(&exe, &bytes, &checksum)?;
+    std::process::Command::new(&exe).spawn().map_err(|error| format!("Updated; start Laneboard again ({error})."))?;
+    app.exit(0);
+    Ok(())
+}
+
+async fn fetch(url: &str, accept: &str) -> Result<Vec<u8>, String> {
+    #[cfg(windows)]
+    {
+        let (url, accept) = (url.to_string(), accept.to_string());
+        tauri::async_runtime::spawn_blocking(move || update::get(&url, &accept))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (url, accept);
+        Err("Updates are for the Windows app.".into())
+    }
 }
 
 #[tauri::command]
@@ -27,8 +99,8 @@ pub fn get_settings(state: tauri::State<'_, AppState>) -> Settings {
 
 #[tauri::command]
 pub fn set_settings(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
-    // The PATH entry is the PATH's business: the window can't change what it says.
-    state.settings.set(Settings { terminal_folder: state.settings.get().terminal_folder, ..settings })
+    // The PATH entry and the update state are Rust's: the window can't change them.
+    state.settings.set(settings.keeping_rust_fields(state.settings.get()))
 }
 
 #[derive(Serialize)]

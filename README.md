@@ -60,6 +60,11 @@ Windows 10. If it is missing, Laneboard says so and offers the download page.
 Your data is in `%APPDATA%\Laneboard\Laneboard.sqlite`, its backups in
 `%APPDATA%\Laneboard\Backups`. Set `LANEBOARD_STORE` to use another file.
 
+**Updates:** once a day at start, Laneboard asks GitHub for its latest version (nothing else is
+sent; turn it off in Settings › General). When there's a new one, *Update and restart* downloads
+it, checks it against the release's SHA-256, and replaces the exe where it is. Your data stays,
+and is backed up before a new version changes its format.
+
 ## Agents
 
 Started with arguments, `Laneboard.exe` is the `laneboard` command (it prints JSON):

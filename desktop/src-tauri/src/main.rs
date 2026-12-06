@@ -10,6 +10,7 @@
 mod commands;
 mod dispatch;
 mod settings;
+mod update;
 mod user_path;
 
 use std::path::PathBuf;
@@ -33,6 +34,11 @@ fn main() {
         return;
     }
 
+    // What an update left behind: the old exe, once it has quit.
+    if let Ok(exe) = std::env::current_exe() {
+        std::thread::spawn(move || update::clean_up(&exe));
+    }
+
     let path = store_path();
     let store = match ProjectStore::open(path.to_string_lossy().into_owned()) {
         Ok(store) => store,
@@ -49,6 +55,7 @@ fn main() {
         store_path: path,
         settings: settings.clone(),
         chosen_import: Default::default(),
+        update: Default::default(),
     };
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -66,6 +73,9 @@ fn main() {
             commands::set_settings,
             commands::terminal_command,
             commands::set_terminal_command,
+            commands::check_for_update,
+            commands::skip_update,
+            commands::install_update,
         ])
         .setup(move |app| {
             watch_store(app.handle().clone(), store, settings);

@@ -41,7 +41,9 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           zip "Laneboard-$version-windows.zip" Laneboard.exe
+          # The app checks its update against this before replacing itself.
+          sha256sum Laneboard.exe > Laneboard.exe.sha256
           prerelease=()
           [[ "$version" == *-* ]] && prerelease=(--prerelease)
-          gh release create "$GITHUB_REF_NAME" Laneboard.exe "Laneboard-$version-windows.zip" \
+          gh release create "$GITHUB_REF_NAME" Laneboard.exe Laneboard.exe.sha256 "Laneboard-$version-windows.zip" \
             --repo "$GITHUB_REPOSITORY" --title "Laneboard $version" --generate-notes --verify-tag "${prerelease[@]}"
