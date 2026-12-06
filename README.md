@@ -37,6 +37,8 @@ time Laneboard starts; the old folder stays as it was.
 - **Notes in Markdown:** headings, lists, checklists you tick in place, quotes, code, links.
 - **Ctrl+K** searches every project and runs any command.
 - **Export and import** as JSON, one project or all.
+- **Automatic backups** every day and before every import, restore, and upgrade: the last week,
+  then one a month for half a year. Restore any of them from All projects (Ctrl+P).
 - **Built for AI agents.** `Laneboard.exe` is also a command and an MCP server, so Claude Code and
   other agents can read and change your work items, with every change in the task's history.
   The window shows their changes within a second.
@@ -48,7 +50,8 @@ Download `Laneboard.exe` from the [latest release](https://github.com/illbrain/l
 It needs Microsoft Edge WebView2, which comes with Windows 11 and arrives with Windows Update on
 Windows 10. If it is missing, Laneboard says so and offers the download page.
 
-Your data is in `%APPDATA%\Laneboard\Laneboard.sqlite`. Set `LANEBOARD_STORE` to use another file.
+Your data is in `%APPDATA%\Laneboard\Laneboard.sqlite`, its backups in
+`%APPDATA%\Laneboard\Backups`. Set `LANEBOARD_STORE` to use another file.
 
 ## Agents
 

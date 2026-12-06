@@ -1,4 +1,5 @@
 pub mod agent;
+mod backup;
 pub mod cli;
 mod db;
 mod error;
@@ -8,6 +9,7 @@ mod search;
 mod store;
 mod transfer;
 
+pub use backup::{Backup, BackupKind};
 pub use error::CoreError;
 pub use model::{
     Cycle, Lane, Module, NewProject, Pin, PinKind, Priority, Project, TaskChange, TaskItem, TaskKind, TaskLabel,

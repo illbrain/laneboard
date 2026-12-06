@@ -38,6 +38,17 @@ const TASK_COLUMNS: &str = "t.id, t.project_id, t.lane_id, t.title, t.notes, t.s
      (SELECT group_concat(tl.label_id, ',') FROM task_label tl WHERE tl.task_id = t.id), \
      t.kind, t.cycle_id, t.module_id, t.archived_at";
 
+/// The schema version this build writes: the number of migrations.
+pub(crate) fn schema_version() -> usize {
+    MIGRATIONS.len()
+}
+
+/// The schema version of the database behind `conn` (0 for a new, empty one).
+pub(crate) fn applied_version(conn: &Connection) -> Result<usize, CoreError> {
+    let applied: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    Ok(usize::try_from(applied).unwrap_or(usize::MAX))
+}
+
 pub(crate) fn prepare(conn: &Connection) -> Result<(), CoreError> {
     // The app and the `laneboard` command can write at once; wait for the other instead of failing.
     // A 512 KB page cache instead of SQLite's 2 MB: a store is small, and the system's file cache
@@ -45,8 +56,7 @@ pub(crate) fn prepare(conn: &Connection) -> Result<(), CoreError> {
     conn.execute_batch(
         "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA cache_size = -512;",
     )?;
-    let applied: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    let applied = usize::try_from(applied).unwrap_or(usize::MAX);
+    let applied = applied_version(conn)?;
     if applied > MIGRATIONS.len() {
         return Err(CoreError::Storage {
             message: format!("The data file was written by a newer Laneboard (schema {applied})."),

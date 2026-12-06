@@ -51,6 +51,7 @@ fn main() {
             commands::export_to_file,
             commands::import_from_file,
             commands::open_link,
+            commands::open_backups_folder,
         ])
         .setup(move |app| {
             watch_store(app.handle().clone(), store);
@@ -74,11 +75,19 @@ fn store_path() -> PathBuf {
 }
 
 /// Tells the window when another connection (the command, an agent over MCP) changed the data,
-/// so it reloads within a second, like the Mac app.
+/// so it reloads within a second, like the Mac app. Also makes the daily backup: at start, and
+/// again each hour, which catches the first hour of a new day while the app stays open.
 fn watch_store(app: tauri::AppHandle, store: Arc<ProjectStore>) {
     std::thread::spawn(move || {
         let mut last = store.data_version().ok();
+        let mut seconds: u32 = 0;
         loop {
+            if seconds.is_multiple_of(3600)
+                && let Err(error) = store.back_up_daily()
+            {
+                eprintln!("Laneboard: the daily backup failed: {error}");
+            }
+            seconds = seconds.wrapping_add(1);
             std::thread::sleep(Duration::from_secs(1));
             let now = store.data_version().ok();
             if now.is_some() && now != last {

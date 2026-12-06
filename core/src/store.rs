@@ -1,8 +1,9 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use rusqlite::Connection;
 
+use crate::backup::{self, Backup, BackupKind};
 use crate::db;
 use crate::error::CoreError;
 use crate::model::{
@@ -17,21 +18,31 @@ pub const IN_MEMORY: &str = ":memory:";
 
 pub struct ProjectStore {
     connection: Mutex<Connection>,
+    /// The database file; `None` for a store in memory, which has no backups.
+    path: Option<PathBuf>,
 }
 
 impl ProjectStore {
     /// Opens or creates the store at `path`, applying schema migrations. Pass `:memory:` for a throwaway store.
+    /// A store with data from an older Laneboard is backed up before it is upgraded.
     pub fn open(path: String) -> Result<Arc<Self>, CoreError> {
-        let connection = if path == IN_MEMORY {
-            Connection::open_in_memory()?
+        let (connection, path) = if path == IN_MEMORY {
+            (Connection::open_in_memory()?, None)
         } else {
             if let Some(parent) = Path::new(&path).parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            Connection::open(&path)?
+            (Connection::open(&path)?, Some(PathBuf::from(path)))
         };
+        let applied = db::applied_version(&connection)?;
+        if let Some(folder) = backup_folder(path.as_deref())
+            && applied > 0
+            && applied < db::schema_version()
+        {
+            backup::make(&connection, &folder, BackupKind::BeforeUpgrade)?;
+        }
         db::prepare(&connection)?;
-        Ok(Arc::new(Self { connection: Mutex::new(connection) }))
+        Ok(Arc::new(Self { connection: Mutex::new(connection), path }))
     }
 
     pub fn projects(&self, include_archived: bool) -> Result<Vec<Project>, CoreError> {
@@ -656,9 +667,61 @@ impl ProjectStore {
         transfer::export_project(&self.connection(), &project_id)
     }
 
+    /// Loads an export file, after backing up what is there now.
     pub fn import_json(&self, json: String, mode: ImportMode) -> Result<ImportSummary, CoreError> {
-        transfer::import(&mut self.connection(), &json, mode)
+        let mut connection = self.connection();
+        if let Some(folder) = self.backup_folder() {
+            backup::make(&connection, &folder, BackupKind::BeforeImport)?;
+        }
+        transfer::import(&mut connection, &json, mode)
     }
+
+    /// The folder that holds the backups: `Backups` beside the database file.
+    pub fn backup_folder(&self) -> Option<PathBuf> {
+        backup_folder(self.path.as_deref())
+    }
+
+    /// The backups, newest first.
+    pub fn backups(&self) -> Result<Vec<Backup>, CoreError> {
+        match self.backup_folder() {
+            Some(folder) => backup::list(&folder),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// Makes today's backup unless it exists, and removes old ones. Returns the new backup, if any.
+    pub fn back_up_daily(&self) -> Result<Option<Backup>, CoreError> {
+        let folder = self.backup_folder().ok_or_else(no_backups)?;
+        backup::make(&self.connection(), &folder, BackupKind::Daily)
+    }
+
+    /// Makes a backup now, whatever backups there are.
+    pub fn back_up_now(&self) -> Result<Backup, CoreError> {
+        let folder = self.backup_folder().ok_or_else(no_backups)?;
+        backup::make(&self.connection(), &folder, BackupKind::Manual)?.ok_or_else(no_backups)
+    }
+
+    /// Replaces all data with the backup called `name` (as `backups` lists it), after backing up what
+    /// is there now. A backup from an older Laneboard is upgraded as it loads.
+    pub fn restore_backup(&self, name: String) -> Result<(), CoreError> {
+        let folder = self.backup_folder().ok_or_else(no_backups)?;
+        let source = backup::open_checked(&backup::find(&folder, &name)?, db::schema_version())?;
+        let mut connection = self.connection();
+        backup::make(&connection, &folder, BackupKind::BeforeRestore)?;
+        {
+            let copy = rusqlite::backup::Backup::new(&source, &mut connection)?;
+            copy.run_to_completion(256, std::time::Duration::ZERO, None)?;
+        }
+        db::prepare(&connection)
+    }
+}
+
+fn backup_folder(path: Option<&Path>) -> Option<PathBuf> {
+    Some(path?.parent()?.join("Backups"))
+}
+
+fn no_backups() -> CoreError {
+    CoreError::invalid("A store in memory has no backups.")
 }
 
 impl ProjectStore {
@@ -1018,6 +1081,61 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    fn store_on_disk() -> (std::path::PathBuf, Arc<ProjectStore>) {
+        let dir = std::env::temp_dir().join(format!("laneboard-test-{}", db::new_id()));
+        let store = ProjectStore::open(dir.join("store.sqlite").to_string_lossy().into_owned()).unwrap();
+        (dir, store)
+    }
+
+    #[test]
+    fn a_backup_restores_everything_and_what_it_replaced_is_backed_up_too() {
+        let (dir, store) = store_on_disk();
+        let project = store.create_project("Website".into()).unwrap();
+        let todo = lane(&store, &project, TaskStatus::Todo).id;
+        store.create_task(todo.clone(), "Keep me".into(), true).unwrap();
+        let backup = store.back_up_now().unwrap();
+        assert_eq!(backup.kind, BackupKind::Manual);
+        assert!(dir.join("Backups").join(&backup.name).is_file());
+
+        store.create_task(todo.clone(), "Made later".into(), true).unwrap();
+        store.restore_backup(backup.name.clone()).unwrap();
+        assert_eq!(titles_in(&store, &lane(&store, &project, TaskStatus::Todo)), ["Keep me"]);
+
+        let kinds: Vec<BackupKind> = store.backups().unwrap().iter().map(|b| b.kind).collect();
+        assert!(kinds.contains(&BackupKind::BeforeRestore));
+        let before = store.backups().unwrap().into_iter().find(|b| b.kind == BackupKind::BeforeRestore).unwrap();
+        store.restore_backup(before.name).unwrap();
+        assert_eq!(titles_in(&store, &lane(&store, &project, TaskStatus::Todo)), ["Made later", "Keep me"]);
+
+        assert!(store.restore_backup("Laneboard 2020-01-01.sqlite".into()).is_err());
+        assert!(store.restore_backup("../store.sqlite".into()).is_err());
+        drop(store);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn imports_are_backed_up_first_and_daily_backups_happen_once_a_day() {
+        let (dir, store) = store_on_disk();
+        store.create_project("Website".into()).unwrap();
+        let export = store.export_json().unwrap();
+        store.import_json(export, ImportMode::Replace).unwrap();
+        assert_eq!(store.backups().unwrap()[0].kind, BackupKind::BeforeImport);
+
+        assert!(store.back_up_daily().unwrap().is_some());
+        assert!(store.back_up_daily().unwrap().is_none(), "one a day");
+        assert_eq!(store.backups().unwrap().len(), 2);
+        drop(store);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_store_in_memory_has_no_backups() {
+        let store = store();
+        assert!(store.backups().unwrap().is_empty());
+        assert!(store.back_up_now().is_err());
+        store.import_json(store.export_json().unwrap(), ImportMode::Merge).unwrap();
+    }
+
     #[test]
     fn upgrading_a_version_one_store_puts_tasks_in_matching_lanes() {
         let dir = std::env::temp_dir().join(format!("laneboard-test-{}", db::new_id()));
@@ -1051,6 +1169,9 @@ mod tests {
         assert_eq!(by_id("t2").priority, Priority::High);
         let next = store.create_task(lane(&store, &project, TaskStatus::Todo).id, "Next".into(), true).unwrap();
         assert_eq!(next.number, 4);
+        let backups = store.backups().unwrap();
+        assert_eq!(backups.len(), 1, "the version one data was backed up before the upgrade");
+        assert_eq!(backups[0].kind, BackupKind::BeforeUpgrade);
         drop(store);
         std::fs::remove_dir_all(dir).unwrap();
     }

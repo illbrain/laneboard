@@ -110,7 +110,7 @@ fn invoke(store: &ProjectStore, store_path: &str, command: &str, args: Map<Strin
             let mode = if text("mode") == "replace" { ImportMode::Replace } else { ImportMode::Merge };
             dispatch::reply(store.import_json(json, mode))
         }
-        "open_link" => Ok(Value::Null),
+        "open_link" | "open_backups_folder" => Ok(Value::Null),
         _ => Err(format!("Unknown command {command}")),
     }
 }
