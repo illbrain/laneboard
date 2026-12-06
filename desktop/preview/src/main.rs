@@ -5,6 +5,9 @@
 
 #[path = "../../src-tauri/src/dispatch.rs"]
 mod dispatch;
+#[path = "../../src-tauri/src/settings.rs"]
+#[allow(dead_code)]
+mod settings;
 
 use std::path::{Path, PathBuf};
 
@@ -45,6 +48,8 @@ fn main() {
     let port = args.next().unwrap_or_else(|| "1420".into());
     let ui = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui");
     let store = ProjectStore::open(store_path.clone()).expect("open store");
+    let folder = Path::new(&store_path).parent().map(Path::to_path_buf).unwrap_or_default();
+    let settings = settings::SettingsFile::load(&folder);
     let server = Server::http(format!("127.0.0.1:{port}")).expect("bind");
     println!("http://127.0.0.1:{port}/  store {store_path}");
 
@@ -54,7 +59,7 @@ fn main() {
             let mut body = String::new();
             let _ = request.as_reader().read_to_string(&mut body);
             let args: Map<String, Value> = serde_json::from_str(&body).unwrap_or_default();
-            let reply = match invoke(&store, &store_path, &url["/invoke/".len()..], args) {
+            let reply = match invoke(&store, &settings, &store_path, &url["/invoke/".len()..], args) {
                 Ok(value) => json!({ "ok": value }),
                 Err(error) => json!({ "error": error }),
             };
@@ -87,7 +92,13 @@ fn header(kind: &str) -> Header {
     Header::from_bytes("Content-Type", kind).expect("header")
 }
 
-fn invoke(store: &ProjectStore, store_path: &str, command: &str, args: Map<String, Value>) -> dispatch::Reply {
+fn invoke(
+    store: &ProjectStore,
+    settings: &settings::SettingsFile,
+    store_path: &str,
+    command: &str,
+    args: Map<String, Value>,
+) -> dispatch::Reply {
     let text = |name: &str| args.get(name).and_then(Value::as_str).unwrap_or_default().to_string();
     match command {
         "store" => {
@@ -111,6 +122,12 @@ fn invoke(store: &ProjectStore, store_path: &str, command: &str, args: Map<Strin
             dispatch::reply(store.import_json(json, mode))
         }
         "open_link" | "open_backups_folder" => Ok(Value::Null),
+        "get_settings" => serde_json::to_value(settings.get()).map_err(|error| error.to_string()),
+        "set_settings" => {
+            let new = serde_json::from_value(args.get("settings").cloned().unwrap_or_default())
+                .map_err(|error| error.to_string())?;
+            serde_json::to_value(settings.set(new)?).map_err(|error| error.to_string())
+        }
         _ => Err(format!("Unknown command {command}")),
     }
 }
