@@ -56,6 +56,15 @@ pub fn import_from_file(state: tauri::State<'_, AppState>, path: String, mode: I
     reply(state.store.import_json(json, mode))
 }
 
+/// Shows the backups folder in Explorer, making it first if there are no backups yet.
+#[tauri::command]
+pub fn open_backups_folder(app: tauri::AppHandle, state: tauri::State<'_, AppState>) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let folder = state.store.backup_folder().ok_or("This store has no backups folder.")?;
+    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    app.opener().open_path(folder.to_string_lossy(), None::<&str>).map_err(|error| error.to_string())
+}
+
 /// Opens a link from a task's notes in the default browser. Only web and mail links.
 #[tauri::command]
 pub fn open_link(app: tauri::AppHandle, url: String) -> Result<(), String> {

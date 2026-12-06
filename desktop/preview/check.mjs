@@ -111,6 +111,20 @@ cli("add", "OB", "Added by an agent", "--status", "doing");
 await page.waitForTimeout(2200);
 check("agent change appears", await page.isVisible('.card:has-text("Added by an agent")'));
 
+// Backups: make one, change the data through the command, restore, and the change is gone.
+await page.keyboard.press("Control+p");
+await page.click("[data-action=back-up-now]");
+await page.waitForSelector('#backups .row:has-text("Made by hand")');
+check("back up now lists the backup", (await page.locator("#backups [data-backup]").count()) >= 1);
+cli("add", "OB", "Gone after restore");
+await page.click('#backups .row:has-text("Made by hand") [data-action=restore-backup]');
+await page.click("#overlay [data-ok]");
+await page.waitForTimeout(600);
+check("restore brings the data back", !JSON.stringify(cli("search", "Gone after restore")).includes("Gone after restore"));
+check("restore was backed up first", await page.isVisible('#backups .row:has-text("Before a restore")'));
+await page.screenshot({ path: `${out}/backups.png` });
+await page.click('[data-project-row] [data-goto="board"] >> nth=0');
+
 // Project switching with Ctrl+2 and back.
 await page.keyboard.press("Control+2");
 await page.waitForTimeout(300);

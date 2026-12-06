@@ -469,6 +469,7 @@ function renderArchived(page, p) {
 }
 
 function renderProjects(page) {
+  setTimeout(loadBackups);
   const rows = S.allProjects
     .map((p, i) => `<div class="row" data-project-row="${p.id}">${projectIcon(p)}
       <span class="grow">${e(p.name)} <span class="sub">${e(p.key)}${p.archived ? " · archived" : ""}</span></span>
@@ -484,11 +485,59 @@ function renderProjects(page) {
       <button class="btn" data-action="export-all">Export all…</button>
       <button class="btn" data-action="import">Import…</button>
     </div>
+    <div class="section-title">Backups</div>
+    <p style="color:var(--text-2);max-width:680px;margin-top:0">Laneboard keeps a copy of all data every day, and before every import, restore, and upgrade: the last week, then one a month for half a year.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn" data-action="back-up-now">Back up now</button>
+      <button class="btn" data-action="open-backups">Open backups folder</button>
+    </div>
+    <div class="rows" id="backups"><div class="row sub">Loading…</div></div>
     <p class="sub" style="color:var(--text-3);font-size:12px;user-select:text">Data file: ${e(S.info?.path ?? "")}<br>Laneboard ${e(S.info?.version ?? "")}</p>
     <div class="section-title">Agents</div>
     <p style="color:var(--text-2);max-width:680px">Agents read and change work items with this app's command, or as an MCP server. For Claude Code:</p>
     <pre class="md" style="margin:0"><code style="user-select:text;display:block;padding:10px;background:var(--lane);border-radius:8px;font:12.5px var(--mono);white-space:pre-wrap">claude mcp add laneboard -- "${e(S.info?.exe ?? "Laneboard.exe")}" mcp</code></pre>
     </div>`;
+}
+
+const BACKUP_KIND = {
+  daily: "Daily", manual: "Made by hand", before_import: "Before an import",
+  before_restore: "Before a restore", before_upgrade: "Before an upgrade",
+};
+
+async function loadBackups() {
+  const list = $("#backups");
+  if (!list) return;
+  const backups = await api("backups").catch(() => []);
+  if (!$("#backups")) return;
+  const size = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+  list.innerHTML = backups.length
+    ? backups.map((b) => `<div class="row" data-backup="${e(b.name)}">${ICON.archive}
+        <span class="grow">${e(shortDate(b.date))}${b.time ? `, ${e(b.time)}` : ""} <span class="sub">${e(BACKUP_KIND[b.kind] ?? b.kind)}</span></span>
+        <span class="sub">${e(size(b.size))}</span>
+        <button class="btn small" data-action="restore-backup">Restore…</button></div>`).join("")
+    : `<div class="row sub">No backups yet. The first one is made when Laneboard starts.</div>`;
+}
+
+async function restoreBackup(name) {
+  const backup = (await api("backups")).find((b) => b.name === name);
+  if (!backup) return;
+  const when = `${shortDate(backup.date)}${backup.time ? `, ${backup.time}` : ""}`;
+  const sure = await confirmDialog(
+    `Restore the backup from ${when}?`,
+    "All projects and work items go back to how they were then. What you have now is backed up first, so this can be undone.",
+    "Restore",
+  );
+  if (!sure) return;
+  await flushPending();
+  try {
+    await api("restore_backup", { name });
+    S.selectedId = null;
+    toast(`Restored the backup from ${when}.`);
+    await reload();
+    setView("projects");
+  } catch {
+    // shown as a toast
+  }
 }
 
 function renderSettings(page, p) {
@@ -1278,6 +1327,13 @@ async function runAction(action, target, event) {
       await api("set_project_archived", { id: target.closest("[data-project-row]").dataset.projectRow, archived: false });
       return reload().then(() => setView("projects"));
     }
+    case "back-up-now": {
+      const backup = await api("back_up_now").catch(() => null);
+      if (backup) toast("Backed up.");
+      return loadBackups();
+    }
+    case "open-backups": return invoke("open_backups_folder").catch((error) => toast(String(error), true));
+    case "restore-backup": return restoreBackup(target.closest("[data-backup]").dataset.backup);
     case "export-all": return exportData();
     case "export-project": return exportData(S.projectId);
     case "import": return importData();

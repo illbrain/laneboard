@@ -71,6 +71,10 @@ pub fn call(store: &ProjectStore, method: &str, a: &Args) -> Reply {
         "unpin_item" => reply(store.unpin_item(a.get("kind")?, a.get("item_id")?)),
         "move_pin" => reply(store.move_pin(a.get("id")?, a.get("index")?)),
 
+        "backups" => reply(store.backups()),
+        "back_up_now" => reply(store.back_up_now()),
+        "restore_backup" => reply(store.restore_backup(a.get("name")?)),
+
         _ => Err(format!("Unknown store method '{method}'.")),
     }
 }
