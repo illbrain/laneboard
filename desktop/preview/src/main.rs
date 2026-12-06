@@ -2,6 +2,9 @@
 //! with a stand-in for Tauri's `invoke` and `listen`, backed by the real core and the same
 //! dispatch as the app. For checking the window on any OS, by hand or with `snap.mjs`.
 //! Use a store in a temporary folder, never the real one.
+//!
+//! Only pages it serves itself may call it: requests from other sites (any page open in the same
+//! browser) are refused, and export and import touch only files in the temporary folder.
 
 #[path = "../../src-tauri/src/dispatch.rs"]
 mod dispatch;
@@ -19,6 +22,17 @@ const MOCK: &str = r#"
 window.__TAURI__ = {
   core: {
     invoke: async (command, args = {}) => {
+      // The app's file dialogs are Rust's; here a prompt stands in for them.
+      if (command === "export_file") {
+        const path = prompt("Save to (in the temporary folder)", args.suggestedName);
+        if (!path) return false;
+        args = { ...args, path };
+      }
+      if (command === "choose_import_file") {
+        const path = prompt("Open (from the temporary folder)", "export.json");
+        if (!path) return null;
+        args = { path };
+      }
       const response = await fetch("/invoke/" + command, { method: "POST", body: JSON.stringify(args) });
       const reply = await response.json();
       if ("error" in reply) throw reply.error;
@@ -35,10 +49,6 @@ window.__TAURI__ = {
       }, 1000);
     },
   },
-  dialog: {
-    save: async (options) => prompt("Save to", "/tmp/" + (options?.defaultPath ?? "export.json")),
-    open: async () => prompt("Open", "/tmp/export.json"),
-  },
 };
 "#;
 
@@ -50,16 +60,21 @@ fn main() {
     let store = ProjectStore::open(store_path.clone()).expect("open store");
     let folder = Path::new(&store_path).parent().map(Path::to_path_buf).unwrap_or_default();
     let settings = settings::SettingsFile::load(&folder);
+    let chosen_import = std::sync::Mutex::new(None);
     let server = Server::http(format!("127.0.0.1:{port}")).expect("bind");
     println!("http://127.0.0.1:{port}/  store {store_path}");
 
     for mut request in server.incoming_requests() {
         let url = request.url().split('?').next().unwrap_or("/").to_string();
         if *request.method() == Method::Post && url.starts_with("/invoke/") {
+            if !from_this_server(&request, &port) {
+                let _ = request.respond(Response::from_string("forbidden").with_status_code(403));
+                continue;
+            }
             let mut body = String::new();
             let _ = request.as_reader().read_to_string(&mut body);
             let args: Map<String, Value> = serde_json::from_str(&body).unwrap_or_default();
-            let reply = match invoke(&store, &settings, &store_path, &url["/invoke/".len()..], args) {
+            let reply = match invoke(&store, &chosen_import, &settings, &store_path, &url["/invoke/".len()..], args) {
                 Ok(value) => json!({ "ok": value }),
                 Err(error) => json!({ "error": error }),
             };
@@ -92,8 +107,27 @@ fn header(kind: &str) -> Header {
     Header::from_bytes("Content-Type", kind).expect("header")
 }
 
+/// Whether a request comes from a page this server served: the Host is this server (no DNS
+/// rebinding), and a browser's Origin, if sent, is too (no other site's page).
+fn from_this_server(request: &tiny_http::Request, port: &str) -> bool {
+    let ours = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
+    let value = |name: &'static str| {
+        request.headers().iter().find(|h| h.field.equiv(name)).map(|h| h.value.as_str().to_string())
+    };
+    let host_ok = value("Host").is_some_and(|host| ours.contains(&host));
+    let origin_ok = value("Origin").is_none_or(|origin| ours.iter().any(|o| origin == format!("http://{o}")));
+    host_ok && origin_ok
+}
+
+/// `name` as a file directly in the temporary folder: the preview reads and writes nowhere else.
+fn in_temp_folder(name: &str) -> Result<PathBuf, String> {
+    let file = Path::new(name).file_name().ok_or("Name a file.")?;
+    Ok(std::env::temp_dir().join(file))
+}
+
 fn invoke(
     store: &ProjectStore,
+    chosen_import: &std::sync::Mutex<Option<PathBuf>>,
     settings: &settings::SettingsFile,
     store_path: &str,
     command: &str,
@@ -108,18 +142,31 @@ fn invoke(
         }
         "store_info" => Ok(json!({ "path": store_path, "version": "preview", "exe": "C:\\Tools\\Laneboard.exe" })),
         "__data_version" => dispatch::reply(store.data_version()),
-        "export_to_file" => {
+        "export_file" => {
             let json = match args.get("projectId").and_then(Value::as_str) {
                 Some(id) => store.export_project_json(id.to_string()),
                 None => store.export_json(),
             }
             .map_err(|error| error.to_string())?;
-            std::fs::write(text("path"), json).map(|_| Value::Null).map_err(|error| error.to_string())
+            std::fs::write(in_temp_folder(&text("path"))?, json).map(|_| json!(true)).map_err(|error| error.to_string())
         }
-        "import_from_file" => {
-            let json = std::fs::read_to_string(text("path")).map_err(|error| error.to_string())?;
+        "choose_import_file" => {
+            let path = in_temp_folder(&text("path"))?;
+            *chosen_import.lock().unwrap() = Some(path.clone());
+            Ok(json!(path.file_name().map(|name| name.to_string_lossy())))
+        }
+        "import_chosen_file" => {
+            let path = chosen_import.lock().unwrap().take().ok_or("Choose a file to import first.")?;
+            let json = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
             let mode = if text("mode") == "replace" { ImportMode::Replace } else { ImportMode::Merge };
             dispatch::reply(store.import_json(json, mode))
+        }
+        // For check.mjs: starts from the test data in samples/.
+        "__import_samples" => {
+            let json =
+                std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/sample-data.json"))
+                    .map_err(|error| error.to_string())?;
+            dispatch::reply(store.import_json(json, ImportMode::Replace))
         }
         "open_link" | "open_backups_folder" => Ok(Value::Null),
         "get_settings" => serde_json::to_value(settings.get()).map_err(|error| error.to_string()),

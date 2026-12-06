@@ -288,20 +288,20 @@ function renderSidebar() {
       .map((pin) => {
         if (pin.kind === "task") {
           const t = taskById(pin.item_id);
-          return t ? `<div class="nav-item${S.selectedId === t.id ? " active" : ""}" data-task="${t.id}">${statusIcon(t.status)}<span>${e(t.title)}</span></div>` : "";
+          return t ? `<div class="nav-item${S.selectedId === t.id ? " active" : ""}" data-task="${e(t.id)}">${statusIcon(t.status)}<span>${e(t.title)}</span></div>` : "";
         }
         if (pin.kind === "module") {
           const m = moduleById(pin.item_id);
-          return m ? `<div class="nav-item" data-module="${m.id}">${ICON.module}<span>${e(m.name)}</span></div>` : "";
+          return m ? `<div class="nav-item" data-module="${e(m.id)}">${ICON.module}<span>${e(m.name)}</span></div>` : "";
         }
         return "";
       })
       .join("");
     const modules = S.modules
-      .map((m) => `<div class="nav-item${S.filter.module === m.id && S.view === "board" ? " active" : ""}" data-module="${m.id}">${ICON.module}<span>${e(m.name)}</span><span class="count">${S.tasks.filter((t) => t.module_id === m.id && t.status !== "done").length || ""}</span></div>`)
+      .map((m) => `<div class="nav-item${S.filter.module === m.id && S.view === "board" ? " active" : ""}" data-module="${e(m.id)}">${ICON.module}<span>${e(m.name)}</span><span class="count">${S.tasks.filter((t) => t.module_id === m.id && t.status !== "done").length || ""}</span></div>`)
       .join("");
     const labels = S.labels
-      .map((l) => `<div class="nav-item${S.filter.label === l.id && S.view === "board" ? " active" : ""}" data-label="${l.id}"><span class="dot" style="background:${colorOf(l.color)}"></span><span>${e(l.name)}</span><span class="count">${S.tasks.filter((t) => t.label_ids.includes(l.id) && t.status !== "done").length || ""}</span></div>`)
+      .map((l) => `<div class="nav-item${S.filter.label === l.id && S.view === "board" ? " active" : ""}" data-label="${e(l.id)}"><span class="dot" style="background:${colorOf(l.color)}"></span><span>${e(l.name)}</span><span class="count">${S.tasks.filter((t) => t.label_ids.includes(l.id) && t.status !== "done").length || ""}</span></div>`)
       .join("");
     page.innerHTML = `
       <div class="project-head" data-project-menu>${projectIcon(p)}<span class="name">${e(p.name)}</span>
@@ -323,7 +323,7 @@ function renderSidebar() {
     .map((sp, i) => {
       const current = sp.id === S.projectId;
       const inner = current || sp.icon ? projectIcon(sp, 18) : `<span class="dot" style="background:${colorOf(sp.color)}"></span>`;
-      return `<div class="space${current ? " current" : ""}" data-project="${sp.id}" title="${e(sp.name)}${i < 9 ? ` (Ctrl+${i + 1})` : ""}">${inner}</div>`;
+      return `<div class="space${current ? " current" : ""}" data-project="${e(sp.id)}" title="${e(sp.name)}${i < 9 ? ` (Ctrl+${i + 1})` : ""}">${inner}</div>`;
     })
     .join("");
   $("#spacebar").innerHTML = `
@@ -394,7 +394,7 @@ function cardHtml(task) {
     ? `<div class="top">${show.id ? `${kindIcon(task.kind, 13)}<span class="id">${e(taskKey(task))}</span>` : ""}<span style="flex:1"></span>${priority}</div>`
     : "";
   const meta = `${show.due ? dueChip(task) : ""}${show.module ? moduleChip(task) : ""}${show.labels ? labelChips(task) : ""}`;
-  return `<div class="card${task.id === S.selectedId ? " selected" : ""}${task.status === "done" ? " done" : ""}" draggable="true" data-task="${task.id}">
+  return `<div class="card${task.id === S.selectedId ? " selected" : ""}${task.status === "done" ? " done" : ""}" draggable="true" data-task="${e(task.id)}">
     ${top}<div class="title">${e(task.title)}</div>${meta ? `<div class="meta">${meta}</div>` : ""}
   </div>`;
 }
@@ -424,11 +424,11 @@ function renderBoard(page, p) {
     const groups = boardLanes()
       .map((lane) => {
         const rows = byLane(lane)
-          .map((t) => `<div class="list-row${t.id === S.selectedId ? " selected" : ""}" data-task="${t.id}">
+          .map((t) => `<div class="list-row${t.id === S.selectedId ? " selected" : ""}" data-task="${e(t.id)}">
             ${priorityIcon(t.priority)}<span class="id">${e(taskKey(t))}</span>${statusIcon(t.status)}
             <span class="title">${e(t.title)}</span><span class="meta">${dueChip(t)}${moduleChip(t)}${labelChips(t)}</span></div>`)
           .join("");
-        return `<div class="list-group" data-lane="${lane.id}"><div class="list-group-head">${statusIcon(lane.status)}${e(lane.name)}<span class="count" style="color:var(--text-3);font-weight:400">${byLane(lane).length}</span></div>${rows}</div>`;
+        return `<div class="list-group" data-lane="${e(lane.id)}"><div class="list-group-head">${statusIcon(lane.status)}${e(lane.name)}<span class="count" style="color:var(--text-3);font-weight:400">${byLane(lane).length}</span></div>${rows}</div>`;
       })
       .join("");
     page.innerHTML = `${boardHeader(p)}<div class="page-body" style="padding:0"><div class="list">${groups}</div></div>`;
@@ -437,7 +437,7 @@ function renderBoard(page, p) {
   const lanes = boardLanes()
     .map((lane) => {
       const cards = byLane(lane).map(cardHtml).join("");
-      return `<div class="lane" data-lane="${lane.id}">
+      return `<div class="lane" data-lane="${e(lane.id)}">
         <div class="lane-head">${statusIcon(lane.status)}<span>${e(lane.name)}</span><span class="count">${byLane(lane).length}</span>
           <span class="spacer"></span>
           <button class="btn ghost icon small" data-action="lane-add" title="Add a work item">${ICON.plus}</button>
@@ -461,12 +461,12 @@ function renderOverview(page, p) {
     .sort((a, b) => a.due_date.localeCompare(b.due_date))
     .slice(0, 8);
   const doing = S.tasks.filter((t) => t.status === "doing").slice(0, 8);
-  const row = (t) => `<div class="row" data-task="${t.id}" style="cursor:default">${statusIcon(t.status)}<span class="sub" style="width:64px">${e(taskKey(t))}</span><span class="grow">${e(t.title)}</span>${dueChip(t)}</div>`;
+  const row = (t) => `<div class="row" data-task="${e(t.id)}" style="cursor:default">${statusIcon(t.status)}<span class="sub" style="width:64px">${e(taskKey(t))}</span><span class="grow">${e(t.title)}</span>${dueChip(t)}</div>`;
   const modules = S.modules
     .map((m) => {
       const all = S.tasks.filter((t) => t.module_id === m.id);
       const done = all.filter((t) => t.status === "done").length;
-      return `<div class="row" data-module="${m.id}">${ICON.module}<span class="grow">${e(m.name)}</span><span class="sub">${done}/${all.length}</span><div class="progress"><i style="width:${all.length ? (done / all.length) * 100 : 0}%"></i></div></div>`;
+      return `<div class="row" data-module="${e(m.id)}">${ICON.module}<span class="grow">${e(m.name)}</span><span class="sub">${done}/${all.length}</span><div class="progress"><i style="width:${all.length ? (done / all.length) * 100 : 0}%"></i></div></div>`;
     })
     .join("");
   page.innerHTML = `<div class="page-head">${projectIcon(p)}<h1>${e(p.name)}</h1></div>
@@ -485,11 +485,11 @@ function renderModules(page, p) {
       const all = S.tasks.filter((t) => t.module_id === m.id);
       const done = all.filter((t) => t.status === "done").length;
       const pinned = S.pins.some((pin) => pin.kind === "module" && pin.item_id === m.id);
-      return `<div class="row" data-module-row="${m.id}">${ICON.module}
+      return `<div class="row" data-module-row="${e(m.id)}">${ICON.module}
         <div class="grow"><input class="field" data-module-name value="${e(m.name)}">
           <input class="field" data-module-description value="${e(m.description)}" placeholder="Description" style="margin-top:4px"></div>
         <span class="sub">${done}/${all.length}</span><div class="progress"><i style="width:${all.length ? (done / all.length) * 100 : 0}%"></i></div>
-        <button class="btn small" data-module="${m.id}">Show</button>
+        <button class="btn small" data-module="${e(m.id)}">Show</button>
         <button class="btn ghost icon small" data-action="pin-module" title="${pinned ? "Unpin" : "Pin"}" style="${pinned ? "color:var(--accent)" : ""}">${ICON.pin}</button>
         <button class="btn ghost icon small danger" data-action="delete-module" title="Delete">${ICON.close}</button></div>`;
     })
@@ -504,7 +504,7 @@ function renderLabels(page, p) {
   const swatches = (selected) =>
     Object.keys(COLORS).map((c) => `<span class="swatch${c === selected ? " on" : ""}" data-color="${c}" style="background:${COLORS[c]}" title="${c}"></span>`).join("");
   const rows = S.labels
-    .map((l) => `<div class="row" data-label-row="${l.id}"><span class="dot" style="background:${colorOf(l.color)}"></span>
+    .map((l) => `<div class="row" data-label-row="${e(l.id)}"><span class="dot" style="background:${colorOf(l.color)}"></span>
       <input class="field grow" data-label-name value="${e(l.name)}" style="max-width:260px">
       <div class="swatches">${swatches(l.color)}</div>
       <span class="sub grow" style="text-align:right">${S.tasks.filter((t) => t.label_ids.includes(l.id)).length} items</span>
@@ -518,7 +518,7 @@ function renderLabels(page, p) {
 
 function renderArchived(page, p) {
   const rows = S.archived
-    .map((t) => `<div class="row" data-task-row="${t.id}">${statusIcon(t.status)}<span class="sub" style="width:64px">${e(taskKey(t))}</span>
+    .map((t) => `<div class="row" data-task-row="${e(t.id)}">${statusIcon(t.status)}<span class="sub" style="width:64px">${e(taskKey(t))}</span>
       <span class="grow">${e(t.title)}</span><span class="sub">${t.archived_at ? e(dateTime(t.archived_at)) : ""}</span>
       <button class="btn small" data-action="restore-task">Restore</button>
       <button class="btn small danger" data-action="delete-task">Delete</button></div>`)
@@ -529,11 +529,11 @@ function renderArchived(page, p) {
 
 function renderProjects(page) {
   const rows = S.allProjects
-    .map((p, i) => `<div class="row" data-project-row="${p.id}">${projectIcon(p)}
+    .map((p, i) => `<div class="row" data-project-row="${e(p.id)}">${projectIcon(p)}
       <span class="grow">${e(p.name)} <span class="sub">${e(p.key)}${p.archived ? " · archived" : ""}</span></span>
       <button class="btn ghost icon small" data-action="project-up" title="Move up" ${i === 0 ? "disabled" : ""}>↑</button>
       <button class="btn ghost icon small" data-action="project-down" title="Move down" ${i === S.allProjects.length - 1 ? "disabled" : ""}>↓</button>
-      ${p.archived ? `<button class="btn small" data-action="project-restore">Restore</button>` : `<button class="btn small" data-project="${p.id}" data-goto="board">Open</button><button class="btn small" data-action="project-archive">Archive</button>`}
+      ${p.archived ? `<button class="btn small" data-action="project-restore">Restore</button>` : `<button class="btn small" data-project="${e(p.id)}" data-goto="board">Open</button><button class="btn small" data-action="project-archive">Archive</button>`}
     </div>`)
     .join("");
   page.innerHTML = `<div class="page-head"><h1>Projects</h1><button class="btn primary small" data-action="new-project">${ICON.plus} New Project</button></div>
@@ -681,7 +681,7 @@ function closeSettings() {
 function renderSettings(page, p) {
   const theme = p.theme_colors ?? [];
   const lanes = S.lanes
-    .map((lane, i) => `<div class="row" data-lane-row="${lane.id}">${statusIcon(lane.status)}
+    .map((lane, i) => `<div class="row" data-lane-row="${e(lane.id)}">${statusIcon(lane.status)}
       <input class="field grow" data-lane-name value="${e(lane.name)}" style="max-width:260px">
       ${lane.status === "backlog" ? `<span class="sub grow">Backlog</span>` : `<select class="field" data-lane-status style="width:150px">${STATUSES.filter(([s]) => s !== "backlog").map(([s, n]) => `<option value="${s}"${s === lane.status ? " selected" : ""}>${n}</option>`).join("")}</select><span class="grow"></span>`}
       <button class="btn ghost icon small" data-action="lane-up" ${i <= 1 || lane.status === "backlog" ? "disabled" : ""} title="Move left">↑</button>
@@ -695,7 +695,7 @@ function renderSettings(page, p) {
     <label class="row"><span>Icon</span><input class="field" data-project-field="icon" value="${e(p.icon)}" placeholder="An emoji, like 🚀 (Win + .)" style="max-width:260px"></label>
     <label class="row"><span>Color</span><div class="swatches" data-project-color>${Object.keys(COLORS).filter((c) => c !== "gray").map((c) => `<span class="swatch${c === p.color ? " on" : ""}" data-color="${c}" style="background:${COLORS[c]}"></span>`).join("")}</div></label>
     <label class="row"><span>Theme</span><div style="display:flex;gap:6px;align-items:center" data-theme-colors>
-      ${[0, 1, 2].map((i) => `<input type="color" data-theme-index="${i}" value="${theme[i] ?? colorOf(p.color)}" style="width:36px;height:28px;border:0;background:none;${i >= Math.max(theme.length, 1) + 1 ? "opacity:.35" : ""}" title="${i < theme.length ? "Theme color" : "Add a color"}">`).join("")}
+      ${[0, 1, 2].map((i) => `<input type="color" data-theme-index="${i}" value="${e(theme[i] ?? colorOf(p.color))}" style="width:36px;height:28px;border:0;background:none;${i >= Math.max(theme.length, 1) + 1 ? "opacity:.35" : ""}" title="${i < theme.length ? "Theme color" : "Add a color"}">`).join("")}
       <button class="btn small" data-action="theme-clear">Use project color</button></div></label>
     <label class="row"><span>Sidebar</span><select class="field" data-project-field="theme_mode" style="max-width:160px">${["auto", "light", "dark"].map((m) => `<option value="${m}"${p.theme_mode === m ? " selected" : ""}>${m === "auto" ? "Follow Windows" : m[0].toUpperCase() + m.slice(1)}</option>`).join("")}</select></label>
     <label class="row"><span>Intensity</span><input type="range" min="0" max="100" data-project-field="theme_intensity" value="${p.theme_intensity}"></label>
@@ -739,7 +739,7 @@ function renderPanel() {
       <span>Type</span><select class="field" data-prop="kind">${options(KINDS, task.kind)}</select>
       <span>Due date</span><div style="display:flex;gap:4px"><input type="date" class="field" data-prop="due_date" value="${e(task.due_date ?? "")}">${task.due_date ? `<button class="btn ghost icon" data-action="clear-due" title="No due date">${ICON.close}</button>` : ""}</div>
       <span>Module</span><select class="field" data-prop="module">${options([["", "No module"], ...S.modules.map((m) => [m.id, m.name])], task.module_id ?? "")}</select>
-      <span>Labels</span><div class="label-picks">${S.labels.map((l) => `<span class="chip label-pick${task.label_ids.includes(l.id) ? " on" : ""}" data-toggle-label="${l.id}"><span class="dot" style="background:${colorOf(l.color)}"></span>${e(l.name)}</span>`).join("") || `<span style="color:var(--text-3);font-size:13px">No labels in this project</span>`}</div>
+      <span>Labels</span><div class="label-picks">${S.labels.map((l) => `<span class="chip label-pick${task.label_ids.includes(l.id) ? " on" : ""}" data-toggle-label="${e(l.id)}"><span class="dot" style="background:${colorOf(l.color)}"></span>${e(l.name)}</span>`).join("") || `<span style="color:var(--text-3);font-size:13px">No labels in this project</span>`}</div>
       <span>Created</span><span style="color:var(--text-2)">${e(dateTime(task.created_at))}</span>
     </div>
     <div class="notes-head">Notes<span class="spacer"></span>${S.pending?.id === task.id && S.pending.notes !== undefined ? `<span class="unsaved">Unsaved</span>` : ""}
@@ -980,7 +980,7 @@ async function newTaskDialog(laneId) {
       <input type="date" class="field" name="due">
       <select class="field" name="module">${options([["", "No module"], ...S.modules.map((m) => [m.id, m.name])], S.filter.module ?? "")}</select>
     </div>
-    ${S.labels.length ? `<div class="label-picks" style="margin-top:10px">${S.labels.map((l) => `<span class="chip label-pick${S.filter.label === l.id ? " on" : ""}" data-toggle-label="${l.id}"><span class="dot" style="background:${colorOf(l.color)}"></span>${e(l.name)}</span>`).join("")}</div>` : ""}
+    ${S.labels.length ? `<div class="label-picks" style="margin-top:10px">${S.labels.map((l) => `<span class="chip label-pick${S.filter.label === l.id ? " on" : ""}" data-toggle-label="${e(l.id)}"><span class="dot" style="background:${colorOf(l.color)}"></span>${e(l.name)}</span>`).join("")}</div>` : ""}
     <div class="actions"><label style="margin-right:auto;display:flex;gap:6px;align-items:center;color:var(--text-2)"><input type="checkbox" name="more"> Create more</label>
       <button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">Create</button></div></form>`);
   box.addEventListener("click", (event) => {
@@ -1284,37 +1284,33 @@ async function archiveProject(id) {
 
 // ---------------------------------------------------------------- export and import
 
-async function pickFile(kind, options) {
-  if (tauri.dialog?.[kind]) return tauri.dialog[kind](options);
-  return invoke(`plugin:dialog|${kind}`, { options });
-}
-
+// The file dialogs are Rust's: the window never names a file itself.
 async function exportData(projectId) {
   const p = projectId && projectById(projectId);
   const stamp = new Date().toISOString().slice(0, 10);
-  const path = await pickFile("save", {
-    defaultPath: `${p ? p.name : "Laneboard"} ${stamp}.json`,
-    filters: [{ name: "Laneboard export", extensions: ["json"] }],
-  });
-  if (!path) return;
   try {
-    await invoke("export_to_file", { path, projectId: projectId ?? null });
-    toast("Exported.");
+    const saved = await invoke("export_file", { projectId: projectId ?? null, suggestedName: `${p ? p.name : "Laneboard"} ${stamp}.json` });
+    if (saved) toast("Exported.");
   } catch (error) {
     toast(String(error), true);
   }
 }
 
 async function importData() {
-  const path = await pickFile("open", { multiple: false, filters: [{ name: "Laneboard export", extensions: ["json"] }] });
-  if (!path) return;
+  let file;
+  try {
+    file = await invoke("choose_import_file");
+  } catch (error) {
+    return toast(String(error), true);
+  }
+  if (!file) return;
   const answer = await promptDialog("Import", [
     { name: "mode", label: "How", options: [["merge", "Add to my projects (same items are updated)"], ["replace", "Replace everything"]], value: "merge" },
   ], "Import");
   if (!answer) return;
   if (answer.mode === "replace" && !(await confirmDialog("Replace all data?", "Every project now in Laneboard is deleted first. Export a copy before, if unsure.", "Replace"))) return;
   try {
-    const summary = await invoke("import_from_file", { path: typeof path === "string" ? path : path.path, mode: answer.mode });
+    const summary = await invoke("import_chosen_file", { mode: answer.mode });
     toast(`Imported ${summary.projects} projects and ${summary.tasks} work items.`);
     await reload();
   } catch (error) {

@@ -210,6 +210,13 @@ pub(crate) fn open_checked(path: &Path, newest_schema: usize) -> Result<Connecti
     if usize::try_from(schema).map_or(true, |schema| schema > newest_schema) {
         return Err(CoreError::invalid("This backup was made by a newer Laneboard."));
     }
+    // Laneboard makes no triggers or views; one in a backup would run inside the restored store.
+    let extras: i64 =
+        source
+            .query_row("SELECT count(*) FROM sqlite_master WHERE type IN ('trigger', 'view')", [], |row| row.get(0))?;
+    if extras > 0 {
+        return Err(CoreError::invalid("This file holds more than a Laneboard backup does, so it isn't restored."));
+    }
     Ok(source)
 }
 

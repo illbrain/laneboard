@@ -5,7 +5,14 @@
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => ESCAPES[c]);
 
+// Emphasis is matched with lazy patterns, slow on very long runs of * and _: a longer piece of a
+// line shows as plain text instead.
+const MAX_FORMATTED = 4000;
+// Quotes nest by recursion; deeper ones show as text.
+const MAX_QUOTE_DEPTH = 8;
+
 function inline(text) {
+  if (text.length > MAX_FORMATTED) return escapeHtml(text);
   return text
     .split(/(`[^`]+`)/)
     .map((part) => {
@@ -15,8 +22,9 @@ function inline(text) {
       let html = escapeHtml(part);
       const links = [];
       const keep = (anchor) => `\u0000${links.push(anchor) - 1}\u0000`;
-      html = html.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) =>
-        keep(`<a href="${url}" data-link>${label}</a>`),
+      // Only web and mail links become links; anything else (javascript:, file:) stays text.
+      html = html.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (whole, label, url) =>
+        /^(https?:\/\/|mailto:)/i.test(url) ? keep(`<a href="${url}" data-link>${label}</a>`) : whole,
       );
       html = html.replace(/(^|[\s(])((?:https?:\/\/|mailto:)[^\s<)]+)/g, (_, before, url) =>
         before + keep(`<a href="${url}" data-link>${url}</a>`),
@@ -34,7 +42,7 @@ function inline(text) {
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(?:\[( |x|X)\]\s+)?(.*)$/;
 
 /** Renders `markdown` to HTML. Checkboxes carry `data-line`, the line to toggle with `toggleCheck`. */
-export function renderMarkdown(markdown) {
+export function renderMarkdown(markdown, depth = 0) {
   const lines = String(markdown ?? "").replace(/\r\n?/g, "\n").split("\n");
   const out = [];
   let paragraph = [];
@@ -70,12 +78,12 @@ export function renderMarkdown(markdown) {
       out.push("<hr>");
       continue;
     }
-    if (/^\s*>/.test(line)) {
+    if (/^\s*>/.test(line) && depth < MAX_QUOTE_DEPTH) {
       flush();
       const quote = [];
       for (; i < lines.length && /^\s*>/.test(lines[i]); i++) quote.push(lines[i].replace(/^\s*>\s?/, ""));
       i--;
-      out.push(`<blockquote>${renderMarkdown(quote.join("\n"))}</blockquote>`);
+      out.push(`<blockquote>${renderMarkdown(quote.join("\n"), depth + 1)}</blockquote>`);
       continue;
     }
     if (LIST_ITEM.test(line)) {

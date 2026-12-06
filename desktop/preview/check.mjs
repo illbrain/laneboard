@@ -20,10 +20,7 @@ mkdirSync(out, { recursive: true });
 const command = process.env.LANEBOARD ?? `${root}core/target/debug/laneboard`;
 const cli = (...args) => JSON.parse(execFileSync(command, ["--store", store, ...args]).toString());
 const base = "http://127.0.0.1:1420/";
-await fetch(`${base}invoke/import_from_file`, {
-  method: "POST",
-  body: JSON.stringify({ path: `${root}samples/sample-data.json`, mode: "replace" }),
-});
+await fetch(`${base}invoke/__import_samples`, { method: "POST", body: "{}" });
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
 const errors = [];
 let failed = 0;
