@@ -9,7 +9,8 @@ A small project manager for one person, on your PC, with room for your AI agents
 
 <p align="center">
   <a href="https://github.com/illbrain/laneboard/releases/latest">Download</a> ·
-  <a href="#build-from-source">Build from source</a>
+  <a href="#build-from-source">Build from source</a> ·
+  <a href="CODE_SIGNING.md">Code signing policy</a>
 </p>
 
 <p align="center">
@@ -118,6 +119,13 @@ people and agents alike.
 | Ctrl+Shift+A | Archive |
 | Arrow keys | Move the selection |
 | Ctrl+B / Ctrl+I | Bold / italic in notes |
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/). Who builds, reviews, and approves what gets signed,
+and what Laneboard sends over the network (only the update check, which you can turn off):
+[CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## License
 

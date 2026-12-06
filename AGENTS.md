@@ -109,6 +109,7 @@ the data format are shared with it, so files exported on a Mac import here and b
 
 ## Rules
 
+- Code signing (SignPath, `CODE_SIGNING.md`): only the exe that `release.yml` builds from a tag gets signed, and only after a person approves it in SignPath. Anything that sends data off the PC must be listed in CODE_SIGNING.md's Privacy section and be possible to turn off.
 - Work as CONTRIBUTING.md's "How we work" says: a branch per issue, a pull request that closes it, merge only with green CI. Never push to `main`, and never tag or publish a release unless the user asks for it.
 
 - New fields get a migration appended to `MIGRATIONS` in `db.rs` with a default value, so existing data keeps loading. Bump the export `VERSION` in `transfer.rs` when the file shape changes, and keep importing older versions.
