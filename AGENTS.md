@@ -106,6 +106,8 @@ the data format are shared with it, so files exported on a Mac import here and b
 
 ## Rules
 
+- Work as CONTRIBUTING.md's "How we work" says: a branch per issue, a pull request that closes it, merge only with green CI. Never push to `main`, and never tag or publish a release unless the user asks for it.
+
 - New fields get a migration appended to `MIGRATIONS` in `db.rs` with a default value, so existing data keeps loading. Bump the export `VERSION` in `transfer.rs` when the file shape changes, and keep importing older versions.
 - Keep it lean: one person's projects, no members, no accounts, no server, no analytics. Add a dependency only when the platform can't do it.
 - The window never writes data itself: every change is a store call, so the rules stay in Rust and the command and agents get the same behavior.

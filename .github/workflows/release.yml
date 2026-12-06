@@ -3,6 +3,9 @@
 #
 #   git tag v0.2.0 && git push origin v0.2.0
 #
+# A tag with a suffix, like v0.3.0-beta.1, makes a pre-release: for testing, and never what
+# releases/latest points at.
+#
 # The exe is attached twice: as Laneboard.exe, which releases/latest/download/Laneboard.exe always
 # points at, and zipped as Laneboard-0.2.0-windows.zip.
 name: Release
@@ -38,5 +41,7 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           zip "Laneboard-$version-windows.zip" Laneboard.exe
+          prerelease=()
+          [[ "$version" == *-* ]] && prerelease=(--prerelease)
           gh release create "$GITHUB_REF_NAME" Laneboard.exe "Laneboard-$version-windows.zip" \
-            --repo "$GITHUB_REPOSITORY" --title "Laneboard $version" --generate-notes --verify-tag
+            --repo "$GITHUB_REPOSITORY" --title "Laneboard $version" --generate-notes --verify-tag "${prerelease[@]}"

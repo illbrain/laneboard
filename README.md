@@ -8,7 +8,7 @@
 A small project manager for one person, on your PC, with room for your AI agents.</p>
 
 <p align="center">
-  <a href="https://github.com/illbrain/laneboard/releases/latest/download/Laneboard.exe">Download Laneboard.exe</a> ·
+  <a href="https://github.com/illbrain/laneboard/releases/latest">Download</a> ·
   <a href="#build-from-source">Build from source</a>
 </p>
 
@@ -43,7 +43,7 @@ time Laneboard starts; the old folder stays as it was.
 
 ## Install
 
-Download `Laneboard.exe` and start it. That's all: put it wherever you like, on a USB stick too.
+Download `Laneboard.exe` from the [latest release](https://github.com/illbrain/laneboard/releases/latest) and start it. That's all: put it wherever you like, on a USB stick too.
 
 It needs Microsoft Edge WebView2, which comes with Windows 11 and arrives with Windows Update on
 Windows 10. If it is missing, Laneboard says so and offers the download page.
