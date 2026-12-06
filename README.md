@@ -1,116 +1,105 @@
 <p align="center">
-  <img src="site/shared/icons/columns-light.png" alt="" width="96" height="96">
+  <img src="desktop/src-tauri/icons/icon.png" alt="" width="96" height="96">
 </p>
 
-<h1 align="center">OpenBoard</h1>
+<h1 align="center">OpenBoard for Windows</h1>
 
 <p align="center"><b>Plan. Organize. Execute.</b><br>
-A small, native project manager for one person, on your Mac, with room for your AI agents.</p>
+A small project manager for one person, on your PC, with room for your AI agents.</p>
 
 <p align="center">
-  <a href="https://github.com/igorsyrbu/openboard/releases/latest/download/OpenBoard.dmg">Download for Mac</a> ·
-  <a href="#build-from-source">Build from source</a> ·
-  <a href="https://igorsyrbu.github.io/openboard/">Website</a>
+  <a href="https://github.com/illbrain/openboard/releases/latest/download/OpenBoard.exe">Download OpenBoard.exe</a> ·
+  <a href="#build-from-source">Build from source</a>
 </p>
 
-<p align="center"><img src="site/shared/shots/readme-board.webp" alt="OpenBoard: a project's board in Kanban, with its modules and labels in the sidebar on a lavender theme." width="900"></p>
+No accounts, no cloud, no installer. One portable file of about 5 MB; your data stays in one file
+on your PC, and you can export it as JSON whenever you like.
 
-No accounts, no cloud, no seats. Your data stays in one file on your Mac, and you can export it as
-JSON whenever you like.
-
-| The whole app | CPU when idle | Memory when idle | Accounts to make |
-| --- | --- | --- | --- |
-| 3.6 MB | 0.03% | 45 MB | 0 |
-
-Measured on a MacBook Air (M1, 16 GB) with sample data: the installed app (agent command included),
-then CPU and memory a minute after launch with the window open.
+A Windows version of [OpenBoard for Mac](https://github.com/igorsyrbu/openboard) by igorsyrbu:
+the same Rust core and data format, with a new window built on [Tauri](https://tauri.app). Files
+exported on a Mac import here, and back.
 
 ## Features
 
-- **Kanban or List.** Backlog as the first column, your own lanes after it. Drag a card and the
-  lane makes room; ⌘] and ⌘[ move it a lane, ⌘↩ marks it done.
+- **Kanban or List.** Backlog as the first column, your own lanes after it. Drag a card to move
+  it; Ctrl+] and Ctrl+[ move it a lane, Ctrl+Enter marks it done.
 - **Work items** with ids like `WEB-12`, four types, five priorities, colored labels, due dates,
-  modules, and notes. Click a title to rename it in place (⇧⌘R).
-- **Task panel** beside the board with Details and **History**: every change to a work item, one
-  entry per change, what it was and what it became, with the time.
+  modules, and notes. Rename one in place with F2.
+- **Task panel** beside the board with Details and **History**: every change to a work item,
+  what it was and what it became, with the time.
 - **Projects as spaces.** The sidebar shows one project at a time: Overview, Work items, Modules,
-  and Labels, then pins and folding sections. Swipe two fingers to the next project (⌥⌘→, ⌃1–⌃9)
-  and the window takes its colors.
-- **A theme per project**: up to three colors, a light or dark sidebar, transparency, and grain,
-  with an SF Symbol or any emoji as its icon (⇧⌘T, ⌃⌘I).
-- **Home** (⌘0): what's overdue, due this week, and in progress across every project. Each
-  project's Overview, Modules, and Labels show how much is done.
-- **⌘K** searches every project (titles, ids, notes, labels, modules; words in any order, any
-  language) and runs commands.
-- **Window**: ⌘S hides the sidebar and the window buttons with it, and it peeks in from the left
-  edge; the sidebar resizes by its edge; the page sits in a frame on the theme (⌥⌘F). Liquid Glass
-  on macOS 26, with glass or solid cards.
-- **Archive** work items: off the board and out of search, history kept, back in a click.
-- **Your data**: one SQLite file, export everything or one project as JSON (⇧⌘E, ⌥⌘E), import
-  merged or replacing (⇧⌘I), and a daily JSON backup.
-- **Settings**: light, dark, or system; accent color; card density and what cards show; ten app
-  icons in black and white.
-- **Agents**: the `openboard` command and its MCP server let Claude, Codex, or any agent list,
-  add, edit, move, and archive work items. The app shows each change within a second. See
-  [AGENTS.md](AGENTS.md).
-- **Keyboard first**: every action has a menu item and a shortcut.
-
-Try it with test data: File › Import… and pick `samples/sample-data.json`.
+  Labels, then pins and folding sections. Switch with Ctrl+1–9 or Ctrl+Alt+← and →.
+- **Themes.** Each project tints the window with up to three colors; the sidebar can follow
+  Windows or stay light or dark.
+- **Notes in Markdown:** headings, lists, checklists you tick in place, quotes, code, links.
+- **Ctrl+K** searches every project and runs any command.
+- **Export and import** as JSON, one project or all.
+- **Built for AI agents.** `OpenBoard.exe` is also a command and an MCP server, so Claude Code and
+  other agents can read and change your work items, with every change in the task's history.
+  The window shows their changes within a second.
 
 ## Install
 
-**Download** the [latest DMG](https://github.com/igorsyrbu/openboard/releases/latest/download/OpenBoard.dmg),
-open it, and drag OpenBoard into Applications. The app isn't notarized, so the first time you open
-it macOS says it can't check the developer: open System Settings › Privacy & Security, scroll
-down, and click **Open Anyway**. You only do this once.
+Download `OpenBoard.exe` and start it. That's all: put it wherever you like, on a USB stick too.
 
-Updates will install themselves in a later release. Until then, download the new DMG from
-[Releases](https://github.com/igorsyrbu/openboard/releases) and replace the app; your data stays
-where it is.
+It needs Microsoft Edge WebView2, which comes with Windows 11 and arrives with Windows Update on
+Windows 10. If it is missing, OpenBoard says so and offers the download page.
 
-## Build from source
-
-Requirements: macOS 15 or later, the Xcode Command Line Tools (`xcode-select --install`), and
-Rust (`brew install rustup && rustup default stable`). Xcode itself isn't needed.
-
-```bash
-git clone https://github.com/igorsyrbu/openboard
-cd openboard
-./build.sh --open
-```
-
-This builds the Rust core, generates the Swift bindings, builds the app, installs it to
-`~/Applications/OpenBoard.app`, and links the agent command to `~/.local/bin/openboard`.
-`./build.sh --dmg` also writes `dist/OpenBoard-<version>.dmg`; `./build.sh --clean` removes all
-build output.
+Your data is in `%APPDATA%\OpenBoard\OpenBoard.sqlite`. Set `OPENBOARD_STORE` to use another file.
 
 ## Agents
 
-```bash
-openboard help                                  # the guide, for people and agents
-openboard add WEB "Fix the footer links" --label Bug
-claude mcp add openboard -- openboard mcp       # or any MCP client
+Started with arguments, `OpenBoard.exe` is the `openboard` command (it prints JSON):
+
+```
+OpenBoard.exe projects
+OpenBoard.exe tasks WEB --status doing
+OpenBoard.exe add WEB "Fix the header" --priority high --label Bug
+OpenBoard.exe mcp
 ```
 
-Agents use the same names and rules as the app, and archive instead of delete. The full guide is
-[AGENTS.md](AGENTS.md).
+Put its folder on your PATH and `openboard tasks WEB` works too. To give Claude Code the MCP
+server:
 
-## How it's built
-
-```text
-SwiftUI app (Sources/OpenBoard)
-   |  generated Swift bindings (UniFFI)
-Rust core (core/): models, rules, SQLite, export and import, the agent command
+```
+claude mcp add openboard -- C:\path\to\OpenBoard.exe mcp
 ```
 
-Data lives in `~/Library/Application Support/OpenBoard/OpenBoard.sqlite`. The website is in
-[site/](site/README.md). The second half of [AGENTS.md](AGENTS.md) is the map of the code and its
-rules, for people and agents changing it.
+Agents archive instead of deleting, so you can undo anything they do. The full guide is
+`OpenBoard.exe help`, or the first part of [AGENTS.md](AGENTS.md).
 
-## Contributing
+## Build from source
 
-Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+With [Rust](https://rustup.rs) (MSVC toolchain) on Windows:
+
+```
+cd desktop\src-tauri
+cargo build --release
+```
+
+The app is `desktop\src-tauri\target\release\OpenBoard.exe`. Tests: `cd core && cargo test`.
+
+The code: `core/` is the Rust core with all rules and the data, `desktop/src-tauri/` the app,
+`desktop/ui/` the window in plain HTML, CSS, and JS. [AGENTS.md](AGENTS.md) maps it all, for
+people and agents alike.
+
+## Shortcuts
+
+| | |
+| --- | --- |
+| Ctrl+K | Search and commands |
+| Ctrl+N / Ctrl+Shift+N | New work item / new project |
+| Ctrl+P | All projects |
+| Ctrl+1–9, Ctrl+Alt+← → | Switch projects |
+| Ctrl+\ | Hide the sidebar |
+| Ctrl+Shift+L | Kanban or List |
+| Ctrl+Enter | Done |
+| Ctrl+] / Ctrl+[ | Next or previous lane |
+| F2 | Rename |
+| Ctrl+Shift+A | Archive |
+| Arrow keys | Move the selection |
+| Ctrl+B / Ctrl+I | Bold / italic in notes |
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Based on OpenBoard by igorsyrbu.

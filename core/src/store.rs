@@ -15,15 +15,12 @@ use crate::transfer::{self, ImportMode, ImportSummary};
 
 pub const IN_MEMORY: &str = ":memory:";
 
-#[derive(uniffi::Object)]
 pub struct ProjectStore {
     connection: Mutex<Connection>,
 }
 
-#[uniffi::export]
 impl ProjectStore {
     /// Opens or creates the store at `path`, applying schema migrations. Pass `:memory:` for a throwaway store.
-    #[uniffi::constructor]
     pub fn open(path: String) -> Result<Arc<Self>, CoreError> {
         let connection = if path == IN_MEMORY {
             Connection::open_in_memory()?
@@ -1016,6 +1013,8 @@ mod tests {
         let reopened = ProjectStore::open(path).unwrap();
         let project = reopened.projects(false).unwrap().remove(0);
         assert_eq!(reopened.tasks(project.id).unwrap(), vec![task]);
+        // Windows can't delete a file that is still open.
+        drop(reopened);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1052,6 +1051,7 @@ mod tests {
         assert_eq!(by_id("t2").priority, Priority::High);
         let next = store.create_task(lane(&store, &project, TaskStatus::Todo).id, "Next".into(), true).unwrap();
         assert_eq!(next.number, 4);
+        drop(store);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

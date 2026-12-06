@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::CoreError;
 
 /// The category of a lane. A task's status is always the status of the lane it sits in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TaskStatus {
     Backlog,
@@ -14,7 +14,7 @@ pub enum TaskStatus {
     Done,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Priority {
     /// Files from before format version 3 call this "normal".
@@ -26,7 +26,7 @@ pub enum Priority {
     Urgent,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Project {
     pub id: String,
     pub name: String,
@@ -39,7 +39,7 @@ pub struct Project {
     /// Short uppercase prefix for task ids, like `WEB` in `WEB-12`.
     #[serde(default)]
     pub key: String,
-    /// SF Symbol name chosen in the app.
+    /// Icon chosen in the app: an emoji, or an SF Symbol name in data from the Mac app.
     #[serde(default)]
     pub icon: String,
     /// Color token chosen in the app, like `indigo`.
@@ -62,7 +62,7 @@ pub struct Project {
 pub const DEFAULT_THEME_INTENSITY: i64 = 50;
 pub const MAX_THEME_COLORS: usize = 3;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ThemeMode {
     #[default]
@@ -104,7 +104,7 @@ impl FromSql for ThemeMode {
 }
 
 /// What a sidebar pin points at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PinKind {
     Task,
@@ -113,7 +113,7 @@ pub enum PinKind {
 }
 
 /// A task, cycle, or module pinned to the top of its project's sidebar page.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pin {
     pub id: String,
     pub project_id: String,
@@ -141,7 +141,7 @@ fn default_theme_intensity() -> i64 {
     DEFAULT_THEME_INTENSITY
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TaskKind {
     #[default]
@@ -152,7 +152,7 @@ pub enum TaskKind {
 }
 
 /// A time box for a project, from `start_date` to `end_date` inclusive (both `YYYY-MM-DD`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Cycle {
     pub id: String,
     pub project_id: String,
@@ -163,7 +163,7 @@ pub struct Cycle {
 }
 
 /// A larger piece of work inside a project that groups tasks, like an epic.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Module {
     pub id: String,
     pub project_id: String,
@@ -173,7 +173,7 @@ pub struct Module {
     pub sort_order: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskLabel {
     pub id: String,
     pub project_id: String,
@@ -182,7 +182,7 @@ pub struct TaskLabel {
     pub sort_order: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lane {
     pub id: String,
     pub project_id: String,
@@ -191,7 +191,7 @@ pub struct Lane {
     pub sort_order: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskItem {
     pub id: String,
     pub project_id: String,
@@ -229,7 +229,7 @@ pub struct TaskItem {
 /// One change to a task, for its history: which field, from what, to what, and when. Values are the
 /// text people see (lane and label names, "High", a date), so the history reads the same after the
 /// things it names are renamed or deleted.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskChange {
     pub task_id: String,
     pub at: i64,
@@ -242,7 +242,7 @@ pub struct TaskChange {
 }
 
 /// Everything a project starts with, from the New Project form in the sidebar.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct NewProject {
     pub name: String,
     /// Empty picks a free key from the name.

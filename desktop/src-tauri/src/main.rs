@@ -1,0 +1,134 @@
+//! OpenBoard's desktop app: the Rust core with a web view for its window.
+//!
+//! Started with arguments it is the `openboard` command instead (`OpenBoard.exe mcp`,
+//! `OpenBoard.exe tasks WEB`), so one portable file is both the app and the agent command.
+
+// A window app on Windows: no console opens when it starts. The command attaches to the
+// console it was started from (see `attach_console`).
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod dispatch;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use openboard_core::ProjectStore;
+use tauri::Emitter;
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if !args.is_empty() {
+        #[cfg(windows)]
+        attach_console();
+        std::process::exit(openboard_core::cli::run(args));
+    }
+
+    #[cfg(windows)]
+    if tauri::webview_version().is_err() {
+        missing_webview();
+        return;
+    }
+
+    let path = store_path();
+    let store = match ProjectStore::open(path.to_string_lossy().into_owned()) {
+        Ok(store) => store,
+        Err(error) => {
+            fatal(&format!("OpenBoard can't open its data at {}:\n\n{error}", path.display()));
+            return;
+        }
+    };
+
+    let state = commands::AppState { store: store.clone(), store_path: path };
+    let result = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(state)
+        .invoke_handler(tauri::generate_handler![
+            commands::store,
+            commands::store_info,
+            commands::export_to_file,
+            commands::import_from_file,
+            commands::open_link,
+        ])
+        .setup(move |app| {
+            watch_store(app.handle().clone(), store);
+            Ok(())
+        })
+        .run(tauri::generate_context!());
+    if let Err(error) = result {
+        fatal(&format!("OpenBoard couldn't start:\n\n{error}"));
+    }
+}
+
+/// `OPENBOARD_STORE` when set, like the command; else the per-user data folder
+/// (`%APPDATA%\OpenBoard\OpenBoard.sqlite` on Windows).
+fn store_path() -> PathBuf {
+    if let Some(path) = std::env::var_os("OPENBOARD_STORE").filter(|path| !path.is_empty()) {
+        return PathBuf::from(path);
+    }
+    let path = openboard_core::cli::default_store_path();
+    let _ = openboard_core::previous::adopt_data(&path);
+    path
+}
+
+/// Tells the window when another connection (the command, an agent over MCP) changed the data,
+/// so it reloads within a second, like the Mac app.
+fn watch_store(app: tauri::AppHandle, store: Arc<ProjectStore>) {
+    std::thread::spawn(move || {
+        let mut last = store.data_version().ok();
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let now = store.data_version().ok();
+            if now.is_some() && now != last {
+                last = now;
+                let _ = app.emit("store-changed", ());
+            }
+        }
+    });
+}
+
+fn fatal(message: &str) {
+    eprintln!("{message}");
+    #[cfg(windows)]
+    windows::message_box(message, false);
+}
+
+#[cfg(windows)]
+fn missing_webview() {
+    const URL: &str = "https://developer.microsoft.com/microsoft-edge/webview2/";
+    let message = "OpenBoard needs Microsoft Edge WebView2, which isn't installed on this computer.\n\n\
+                   Open the download page now?";
+    if windows::message_box(message, true) {
+        let _ = std::process::Command::new("explorer").arg(URL).spawn();
+    }
+}
+
+/// Lets the command print to the console it was typed in. A window app has no console of its
+/// own; when its output already goes somewhere (a pipe, as with `mcp`), it is left alone.
+#[cfg(windows)]
+fn attach_console() {
+    use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_OUTPUT_HANDLE};
+    unsafe {
+        let handle = GetStdHandle(STD_OUTPUT_HANDLE);
+        if handle.is_null() || handle as isize == -1 {
+            AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
+}
+
+#[cfg(windows)]
+mod windows {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IDYES, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_YESNO, MessageBoxW,
+    };
+
+    /// Shows `message` in a system dialog; with `ask`, returns whether Yes was clicked.
+    pub fn message_box(message: &str, ask: bool) -> bool {
+        let wide = |text: &str| text.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+        let (text, title) = (wide(message), wide("OpenBoard"));
+        let style = if ask { MB_YESNO | MB_ICONWARNING } else { MB_OK | MB_ICONERROR };
+        unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), style) == IDYES }
+    }
+}

@@ -1,0 +1,180 @@
+// Checks the desktop window in a real browser against `openboard-preview`: clicks through the
+// everyday actions, confirms each through the `openboard` command, then takes light and dark
+// shots of every page. Needs Node and Playwright (`npm i playwright`).
+//
+//   cargo run -- /tmp/ob-check.sqlite &          (in desktop/preview, a store in /tmp)
+//   node check.mjs /tmp/ob-check.sqlite [shots]   (imports samples/sample-data.json first)
+//
+// CHROME=<path> picks the browser; OPENBOARD=<path> the command (default: core's debug build).
+
+import { chromium } from "playwright";
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const store = process.argv[2];
+const out = process.argv[3] ?? "/tmp/OpenBoard-desktop-shots";
+if (!store) throw new Error("usage: node check.mjs <store> [shots folder]");
+mkdirSync(out, { recursive: true });
+const command = process.env.OPENBOARD ?? `${root}core/target/debug/openboard`;
+const cli = (...args) => JSON.parse(execFileSync(command, ["--store", store, ...args]).toString());
+const base = "http://127.0.0.1:1420/";
+await fetch(`${base}invoke/import_from_file`, {
+  method: "POST",
+  body: JSON.stringify({ path: `${root}samples/sample-data.json`, mode: "replace" }),
+});
+const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
+const errors = [];
+let failed = 0;
+const check = (name, ok) => {
+  if (!ok) failed++;
+  console.log(`${ok ? "OK  " : "FAIL"} ${name}`);
+};
+
+// Everyday actions.
+{
+const page = await browser.newPage({ viewport: { width: 1400, height: 860 } });
+page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+page.on("dialog", (d) => d.accept());
+await page.goto(base);
+await page.waitForSelector(".card");
+
+// Title edit, saved on Enter.
+await page.click('.card:has-text("Markdown preview in task notes")');
+await page.fill("#panel [data-title]", "Markdown preview in notes");
+await page.keyboard.press("Enter");
+await page.waitForTimeout(300);
+check("title saved", cli("show", "OB-4").title === "Markdown preview in notes");
+
+// Notes with a checklist, saved after the 2 s pause; then the checkbox ticks in the view.
+await page.click("[data-action=toggle-notes]");
+await page.fill("#panel [data-notes]", "## Plan\n- [ ] first\n- [x] second\n\nSee **bold** and [site](https://example.com).");
+await page.waitForTimeout(2400);
+check("notes saved after pause", cli("show", "OB-4").notes.includes("- [ ] first"));
+await page.click("[data-action=toggle-notes]");
+await page.waitForSelector("[data-notes-view] h2");
+await page.click('[data-notes-view] input[data-line="1"]');
+await page.waitForTimeout(300);
+check("checkbox toggled", cli("show", "OB-4").notes.includes("- [x] first"));
+await page.screenshot({ path: `${out}/notes.png` });
+
+// History shows the edits.
+await page.click("[data-tab=history]");
+await page.waitForTimeout(300);
+const history = await page.textContent("#panel .history");
+check("history lists title change", history.includes("Markdown preview in notes"));
+await page.screenshot({ path: `${out}/history-edits.png` });
+await page.click("[data-tab=details]");
+
+// Priority via the panel.
+await page.selectOption("#panel [data-prop=priority]", "high");
+await page.waitForTimeout(300);
+check("priority saved", cli("show", "OB-4").priority === "high");
+
+// Ctrl+] moves a lane right; Ctrl+Enter marks done.
+await page.keyboard.press("Escape");
+await page.click('.card:has-text("Markdown preview in notes")');
+await page.keyboard.press("Control+]");
+await page.waitForTimeout(300);
+check("Ctrl+] moved to To Do", cli("show", "OB-4").status === "todo");
+await page.keyboard.press("Control+Enter");
+await page.waitForTimeout(300);
+check("Ctrl+Enter done", cli("show", "OB-4").status === "done");
+
+await page.keyboard.press("Escape");
+// Drag OB-1 from Backlog to In Progress.
+await page.dragAndDrop('.card:has-text("Command palette with")', '.lane:has(.lane-head:has-text("In Progress")) .lane-cards');
+await page.waitForTimeout(400);
+check("drag to In Progress", cli("show", "OB-1").status === "doing");
+
+// Inline add in Backlog.
+await page.click('.lane:has(.lane-head:has-text("Backlog")) [data-action=lane-add]');
+await page.keyboard.type("Inline added item");
+await page.keyboard.press("Enter");
+await page.waitForTimeout(400);
+check("inline add", cli("search", "Inline added").tasks?.length > 0 || JSON.stringify(cli("search", "Inline added")).includes("Inline added"));
+
+// Archive and restore.
+await page.click('.card:has-text("Inline added item")');
+await page.keyboard.press("Control+Shift+A");
+await page.waitForTimeout(400);
+check("archived leaves board", !(await page.isVisible('.card:has-text("Inline added item")')));
+await page.click(".nav-item[data-view=archived]");
+await page.click('[data-task-row]:has-text("Inline added item") [data-action=restore-task]');
+await page.waitForTimeout(300);
+await page.click(".nav-item[data-view=board]");
+check("restored", await page.isVisible('.card:has-text("Inline added item")'));
+
+// An agent adds a task through the command: the window shows it within a second or two.
+cli("add", "OB", "Added by an agent", "--status", "doing");
+await page.waitForTimeout(2200);
+check("agent change appears", await page.isVisible('.card:has-text("Added by an agent")'));
+
+// Project switching with Ctrl+2 and back.
+await page.keyboard.press("Control+2");
+await page.waitForTimeout(300);
+const second = await page.textContent(".project-head .name");
+await page.keyboard.press("Control+1");
+await page.waitForTimeout(300);
+check(`Ctrl+2 switched (${second})`, second !== (await page.textContent(".project-head .name")));
+
+// New project.
+await page.keyboard.press("Control+Shift+N");
+await page.fill("[name=name]", "Windows Port");
+await page.waitForTimeout(300);
+const key = await page.inputValue("[name=key]");
+await page.click("button:has-text('Create')");
+await page.waitForTimeout(500);
+check(`new project (key ${key})`, (await page.textContent(".project-head .name")) === "Windows Port");
+await page.screenshot({ path: `${out}/new-project.png` });
+
+  await page.close();
+}
+
+// Light and dark shots of every page.
+for (const scheme of ["light", "dark"]) {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 860 }, colorScheme: scheme });
+  page.on("pageerror", (e) => errors.push(`${scheme} pageerror: ${e.message}`));
+  await page.goto(base);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector(".card");
+  const shot = (name) => page.screenshot({ path: `${out}/${name}-${scheme}.png` });
+  await shot("board");
+  await page.click(".card >> nth=2");
+  await page.waitForSelector("#panel:not([hidden])");
+  await shot("panel");
+  await page.click("[data-tab=history]");
+  await page.waitForTimeout(200);
+  await shot("history");
+  await page.click("[data-tab=details]");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("bug");
+  await page.waitForTimeout(300);
+  await shot("search");
+  await page.keyboard.press("Escape");
+  await page.click("[data-layout=list]");
+  await shot("list");
+  await page.click("[data-layout=kanban]");
+  await page.keyboard.press("Control+n");
+  await page.keyboard.type("Test from snap");
+  await shot("newtask");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(300);
+  await shot("created");
+  await page.click(".nav-item[data-view=overview]");
+  await shot("overview");
+  await page.click(".nav-item[data-view=settings]");
+  await shot("settings");
+  await page.click(".nav-item[data-view=labels]");
+  await shot("labels");
+  await page.click("[data-view=projects]");
+  await shot("projects");
+  await page.close();
+}
+for (const error of errors) console.log(`FAIL ${error}`);
+console.log(failed || errors.length ? `${failed + errors.length} failed` : `all passed; shots in ${out}`);
+await browser.close();
+process.exit(failed || errors.length ? 1 : 0);

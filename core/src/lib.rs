@@ -1,5 +1,3 @@
-uniffi::setup_scaffolding!();
-
 pub mod agent;
 pub mod cli;
 mod db;
@@ -18,9 +16,3 @@ pub use model::{
 pub use search::SearchResults;
 pub use store::ProjectStore;
 pub use transfer::{ImportMode, ImportSummary};
-
-/// The `openboard` command, for the app's executable when it starts under that name.
-#[uniffi::export]
-pub fn run_command_line(arguments: Vec<String>) -> i32 {
-    cli::run(arguments)
-}
