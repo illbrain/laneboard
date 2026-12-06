@@ -102,6 +102,7 @@ the data format are shared with it, so files exported on a Mac import here and b
 - Rust tests: `cd core && cargo test`. Every rule gets a test here first. Rust is formatted with `cargo fmt` (`rustfmt.toml` in each crate) and has no clippy warnings (`cargo clippy --all-targets -- -D warnings`); CI checks both.
 - The app on Windows (MSVC toolchain): `cd desktop/src-tauri && cargo build --release` gives `target/release/Laneboard.exe`, about 5 MB, WebView2's loader linked in. On Linux, `cargo build --target x86_64-pc-windows-gnu` (MinGW) checks it compiles; that build needs `WebView2Loader.dll` beside it, so ship the MSVC one. CI (`.github/workflows/windows.yml`) tests the core on Windows, lints and builds the app, runs it as the command, and keeps the exe as an artifact. A `v*` tag publishes a release with it (`release.yml`).
 - After every UI change: run the preview (`cd desktop/preview && cargo run -- /tmp/ob-check.sqlite`) and `node check.mjs /tmp/ob-check.sqlite`; every line must be OK, then look at the light and dark shots in `/tmp/Laneboard-desktop-shots/`.
+- The README's screenshots (`docs/screenshot-*.png`) come from `desktop/preview/screenshot.mjs` against an empty preview store; redo them when the board or the task panel changes visibly.
 - Tests, previews, and checks use a store in a temporary folder. Never touch the real store in `%APPDATA%\Laneboard\`.
 - A change is done when `cargo test` passes, clippy and fmt are clean, `check.mjs` passes, and you looked at the shots.
 

@@ -12,6 +12,13 @@ A small project manager for one person, on your PC, with room for your AI agents
   <a href="#build-from-source">Build from source</a>
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+    <img src="docs/screenshot-light.png" alt="Laneboard: a project's board in Kanban with Backlog, To Do, In Progress, and Done, its modules and labels in the sidebar, and a work item open in the task panel with a checklist in its notes." width="900">
+  </picture>
+</p>
+
 No accounts, no cloud, no installer. One portable file of about 5 MB; your data stays in one file
 on your PC, and you can export it as JSON whenever you like.
 
