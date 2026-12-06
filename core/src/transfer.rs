@@ -10,6 +10,7 @@ use crate::model::{
     normalized_key, normalized_theme_colors, required_text, suggested_key, validate_cycle_dates, validate_date,
 };
 
+/// The export format keeps the app's old name, so files move between Laneboard and OpenBoard for Mac.
 const FORMAT: &str = "openboard";
 /// Version 2 added lanes, version 3 project keys, task numbers, labels, and five priorities,
 /// version 4 task types, cycles, and modules, version 5 project themes, version 6 sidebar pins, version 7 task history, version 8 archived tasks.
@@ -88,7 +89,7 @@ fn export_projects(connection: &Connection, only: Option<&str>) -> Result<String
 
 pub(crate) fn import(connection: &mut Connection, json: &str, mode: ImportMode) -> Result<ImportSummary, CoreError> {
     let file: ExportFile = serde_json::from_str(json)
-        .map_err(|error| CoreError::import(format!("This is not an OpenBoard export file ({error}).")))?;
+        .map_err(|error| CoreError::import(format!("This is not a Laneboard export file ({error}).")))?;
     validate(&file)?;
 
     let transaction = connection.transaction()?;
@@ -254,7 +255,7 @@ fn validate(file: &ExportFile) -> Result<(), CoreError> {
     }
     if file.version > VERSION {
         return Err(CoreError::import(format!(
-            "This file was exported by a newer OpenBoard (format version {}).",
+            "This file was exported by a newer Laneboard (format version {}).",
             file.version
         )));
     }

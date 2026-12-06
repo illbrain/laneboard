@@ -1,6 +1,6 @@
-# Builds OpenBoard for Windows on every push and pull request that touches the core or the desktop
-# app, and tests the core on Windows. The result is one portable OpenBoard.exe (the app, and with
-# arguments the `openboard` command and MCP server), kept as a workflow artifact for 14 days.
+# Builds Laneboard for Windows on every push and pull request that touches the core or the desktop
+# app, and tests the core on Windows. The result is one portable Laneboard.exe (the app, and with
+# arguments the `laneboard` command and MCP server), kept as a workflow artifact for 14 days.
 # Releases attach it too (release.yml).
 name: Windows
 
@@ -56,15 +56,15 @@ jobs:
       - name: Check it runs as the command
         shell: bash
         run: |
-          exe=desktop/src-tauri/target/release/OpenBoard.exe
+          exe=desktop/src-tauri/target/release/Laneboard.exe
           # A window program, so its output must still come through a pipe, as for agents over MCP.
-          "$exe" help | grep -q "openboard mcp"
+          "$exe" help | grep -q "laneboard mcp"
           # The command refuses a store the app never made; it says so and exits 1.
           ! "$exe" --store "$RUNNER_TEMP/none.sqlite" projects
           ls -l "$exe"
-          echo "::notice title=Size::OpenBoard.exe is $(( $(stat -c %s "$exe") / 1024 )) KB"
+          echo "::notice title=Size::Laneboard.exe is $(( $(stat -c %s "$exe") / 1024 )) KB"
       - uses: actions/upload-artifact@v5
         with:
-          name: OpenBoard-windows
-          path: desktop/src-tauri/target/release/OpenBoard.exe
+          name: Laneboard-windows
+          path: desktop/src-tauri/target/release/Laneboard.exe
           retention-days: 14

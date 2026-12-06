@@ -1,7 +1,7 @@
 //! The `store` command's dispatch: a `ProjectStore` method by name, its arguments as JSON. Kept
 //! apart from Tauri so a test server can drive the window's code in a plain browser.
 
-use openboard_core::ProjectStore;
+use laneboard_core::ProjectStore;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
@@ -21,7 +21,7 @@ impl Args {
     }
 }
 
-pub fn reply<T: Serialize>(result: Result<T, openboard_core::CoreError>) -> Reply {
+pub fn reply<T: Serialize>(result: Result<T, laneboard_core::CoreError>) -> Reply {
     let value = result.map_err(|error| error.to_string())?;
     serde_json::to_value(value).map_err(|error| error.to_string())
 }

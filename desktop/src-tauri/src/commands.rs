@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use openboard_core::{ImportMode, ProjectStore};
+use laneboard_core::{ImportMode, ProjectStore};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -25,7 +25,7 @@ pub fn store(state: tauri::State<'_, AppState>, method: String, args: Option<Map
 pub struct StoreInfo {
     path: String,
     version: &'static str,
-    /// This executable, for the agent setup line (`claude mcp add openboard -- <exe> mcp`).
+    /// This executable, for the agent setup line (`claude mcp add laneboard -- <exe> mcp`).
     exe: String,
 }
 

@@ -1,16 +1,16 @@
 [package]
-name = "openboard-core"
+name = "laneboard-core"
 version = "0.1.0"
 edition = "2024"
 publish = false
 license = "MIT"
 
 [lib]
-name = "openboard_core"
+name = "laneboard_core"
 
 [[bin]]
-name = "openboard"
-path = "src/bin/openboard.rs"
+name = "laneboard"
+path = "src/bin/laneboard.rs"
 
 [dependencies]
 # SQLite is compiled in: Windows has no system copy to link.

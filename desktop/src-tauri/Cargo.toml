@@ -1,20 +1,20 @@
 [package]
-name = "openboard-desktop"
+name = "laneboard-desktop"
 version = "0.1.0"
 edition = "2024"
 publish = false
 license = "MIT"
-description = "OpenBoard for Windows (and Linux): the Rust core with a web view for its window"
+description = "Laneboard for Windows (and Linux): the Rust core with a web view for its window"
 
 [[bin]]
-name = "OpenBoard"
+name = "Laneboard"
 path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-openboard-core = { path = "../../core" }
+laneboard-core = { path = "../../core" }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"

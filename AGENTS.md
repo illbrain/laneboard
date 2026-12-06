@@ -1,9 +1,9 @@
-# Working with OpenBoard tasks
+# Working with Laneboard tasks
 
-OpenBoard is a local project manager. You can read and change its work items with the `openboard`
-command, or with its MCP server (`openboard mcp`). On Windows the command is the app itself,
-`OpenBoard.exe`: with its folder on the PATH, `openboard` finds it. Both use the same rules as the app, every change
-shows in the app within a second, and each edit is kept in the task's History.
+Laneboard is a local project manager. You can read and change its work items with the `laneboard`
+command, or with its MCP server (`laneboard mcp`). On Windows the command is the app itself,
+`Laneboard.exe`: with its folder on the PATH, `laneboard` finds it. Both use the same rules as the
+app, every change shows in the app within a second, and each edit is kept in the task's History.
 
 ## Names
 
@@ -12,7 +12,7 @@ shows in the app within a second, and each edit is kept in the task's History.
 - Status is a lane. Use the lane name ("In Progress", "Review") or a status word:
   `backlog`, `todo`, `doing`, `done`. A project may have several lanes of one status.
 - Labels and modules are named per project. Unknown names are refused with the list of real ones;
-  run `openboard projects` to see them. Agents can't create labels or modules.
+  run `laneboard projects` to see them. Agents can't create labels or modules.
 - Priority: `none`, `low`, `medium`, `high`, `urgent`. Type: `task`, `bug`, `feature`, `improvement`.
 - Due dates are `YYYY-MM-DD`.
 
@@ -21,23 +21,23 @@ shows in the app within a second, and each edit is kept in the task's History.
 Every command prints JSON. Errors go to stderr with exit code 1 and say what to fix.
 
 ```
-openboard projects                                  projects, keys, lanes, labels, modules
-openboard tasks WEB [--status doing] [--label Bug] [--module Launch] [--all] [--archived]
+laneboard projects                                  projects, keys, lanes, labels, modules
+laneboard tasks WEB [--status doing] [--label Bug] [--module Launch] [--all] [--archived]
                                                     open work items in board order (--all adds done,
                                                     --archived lists the archived ones instead)
-openboard show WEB-12                               one item with notes and change history
-openboard search "header bug" [--limit 20]          search every project
-openboard add WEB "Title" [--notes …] [--status todo] [--priority high] [--type bug]
+laneboard show WEB-12                               one item with notes and change history
+laneboard search "header bug" [--limit 20]          search every project
+laneboard add WEB "Title" [--notes …] [--status todo] [--priority high] [--type bug]
               [--due 2026-12-01] [--label Bug] [--label Design] [--module Launch] [--top]
-openboard edit WEB-12 [--title …] [--notes …] [--append-notes …] [--status doing]
+laneboard edit WEB-12 [--title …] [--notes …] [--append-notes …] [--status doing]
               [--priority …] [--type …] [--due 2026-12-01 | --no-due]
               [--label …]… [--add-label …] [--remove-label …] [--module … | --no-module]
-openboard move WEB-12 "In Progress"                 same as edit --status
-openboard done WEB-12                               move to the Done lane
-openboard archive WEB-12                            hide it from the board; kept, with its history
-openboard restore WEB-12                            bring an archived item back to its lane
-openboard delete WEB-12 --yes                       delete for good (no undo); prefer archive
-openboard mcp                                       run as an MCP server on stdin and stdout
+laneboard move WEB-12 "In Progress"                 same as edit --status
+laneboard done WEB-12                               move to the Done lane
+laneboard archive WEB-12                            hide it from the board; kept, with its history
+laneboard restore WEB-12                            bring an archived item back to its lane
+laneboard delete WEB-12 --yes                       delete for good (no undo); prefer archive
+laneboard mcp                                       run as an MCP server on stdin and stdout
 ```
 
 Notes are Markdown (headings, lists, `- [ ]` checklists, quotes, code, bold, italic, links); the app shows them formatted.
@@ -47,7 +47,7 @@ change some. `--append-notes` adds a paragraph to the notes; prefer it to rewrit
 
 ## MCP
 
-Add it to Claude Code with `claude mcp add openboard -- C:\path\to\OpenBoard.exe mcp`. Tools: `list_projects`,
+Add it to Claude Code with `claude mcp add laneboard -- C:\path\to\Laneboard.exe mcp`. Tools: `list_projects`,
 `list_tasks`, `get_task`, `search_tasks`, `create_task`, `update_task`, `archive_task`,
 `restore_task`. They take the same fields as the command, in snake_case (`append_notes`,
 `add_labels`, `include_done`, `archived`). There is no delete tool: archive instead, which the user
@@ -63,26 +63,26 @@ can undo in the app.
 
 ## Where the data is
 
-`%APPDATA%\OpenBoard\OpenBoard.sqlite` (`~/.local/share/OpenBoard/` on Linux). Pass
-`--store <path>` or set `OPENBOARD_STORE` to use another file, for example a copy in a temporary
+`%APPDATA%\Laneboard\Laneboard.sqlite` (`~/.local/share/Laneboard/` on Linux). Pass
+`--store <path>` or set `LANEBOARD_STORE` to use another file, for example a copy in a temporary
 folder for trying things out.
 
-<!-- The app's built-in guide (`openboard help`, the MCP server's instructions) ends above this line. -->
+<!-- The app's built-in guide (`laneboard help`, the MCP server's instructions) ends above this line. -->
 
-# Working on OpenBoard's code
+# Working on Laneboard's code
 
-For agents and people changing OpenBoard itself. A small project manager for one person on
+For agents and people changing Laneboard itself. A small project manager for one person on
 Windows: a Rust core, a Tauri window, local SQLite data, no accounts and no server. It started as a
 fork of the macOS app [igorsyrbu/openboard](https://github.com/igorsyrbu/openboard); the core and
 the data format are shared with it, so files exported on a Mac import here and back.
 
 ## Layout
 
-- `core/` Rust crate `openboard-core`: models, rules, SQLite (`rusqlite`, bundled), JSON export and import. All logic and validation live here.
+- `core/` Rust crate `laneboard-core`: models, rules, SQLite (`rusqlite`, bundled), JSON export and import. All logic and validation live here.
   - `src/store.rs` `ProjectStore`, everything the window can do; task edits record a `TaskChange` each (the task's history). `src/db.rs` schema migrations and queries. `src/transfer.rs` export and import. `src/search.rs` the Ctrl+K search: every word must match somewhere (title, notes, id, labels, module, cycle, project), ranked, any script.
-  - `src/agent.rs` what agents use: tools (`list_projects`, `list_tasks`, `get_task`, `search_tasks`, `create_task`, `update_task`, `archive_task`, `restore_task`, plus `delete_task` for the command only: agents archive instead) that take names people see (`WEB-12`, lane names, label names), the MCP handler, and the command-line parser. `src/cli.rs` runs a command line and picks the data file (`default_store_path`). `src/bin/openboard.rs` is the command for `cargo run` and tests. The first part of this file (above the marker line) is the guide built into the binary (`openboard help`, MCP `instructions`), so keep it in step with the tools.
-  - `src/previous.rs` the app's old name (OpenAgile): data and export files from then still load.
-- `desktop/src-tauri/` the app, crate `openboard-desktop`, built as `OpenBoard.exe`. `main.rs` opens the window, or runs `cli::run` when started with arguments (`OpenBoard.exe mcp`; a window program, so it attaches to the console it was typed in), shows a dialog when WebView2 is missing, and polls `PRAGMA data_version` once a second to tell the window when another connection (the command, an agent) wrote. `dispatch.rs` maps store method names to `ProjectStore` calls; `commands.rs` holds the Tauri commands (`store`, `store_info`, export and import files, opening links from notes).
+  - `src/agent.rs` what agents use: tools (`list_projects`, `list_tasks`, `get_task`, `search_tasks`, `create_task`, `update_task`, `archive_task`, `restore_task`, plus `delete_task` for the command only: agents archive instead) that take names people see (`WEB-12`, lane names, label names), the MCP handler, and the command-line parser. `src/cli.rs` runs a command line and picks the data file (`default_store_path`). `src/bin/laneboard.rs` is the command for `cargo run` and tests. The first part of this file (above the marker line) is the guide built into the binary (`laneboard help`, MCP `instructions`), so keep it in step with the tools.
+  - `src/previous.rs` the app's old names (OpenBoard, before that OpenAgile): their data folders are copied over on first start, and export files from then still load. The export `format` stays `"openboard"` (`transfer.rs`), so files move between Laneboard and OpenBoard for Mac.
+- `desktop/src-tauri/` the app, crate `laneboard-desktop`, built as `Laneboard.exe`. `main.rs` opens the window, or runs `cli::run` when started with arguments (`Laneboard.exe mcp`; a window program, so it attaches to the console it was typed in), shows a dialog when WebView2 is missing, and polls `PRAGMA data_version` once a second to tell the window when another connection (the command, an agent) wrote. `dispatch.rs` maps store method names to `ProjectStore` calls; `commands.rs` holds the Tauri commands (`store`, `store_info`, export and import files, opening links from notes).
 - `desktop/ui/` the window: plain HTML, CSS, and JS, no build step, no framework. `app.js` holds state (`S`), the pages (board and list, overview, modules, labels, archived, settings, all projects), the task panel, dialogs, the Ctrl+K palette, menus, shortcuts, and board dragging; `markdown.js` formats notes. Every change goes through `api(method, args)` to the store, then the page shows what came back; errors show as a toast.
 - `desktop/preview/` serves `desktop/ui/` to an ordinary browser, with `dispatch.rs` and the real core behind a stand-in for Tauri, so the window can be checked on any OS. `check.mjs` (Playwright) clicks through the everyday actions, checks each through the command, and takes light and dark shots.
 - `samples/sample-data.json` is an export file with test data (5 projects, cycles, modules, labels). Rust tests and `check.mjs` import it, so keep it in step with the export format.
@@ -99,9 +99,9 @@ the data format are shared with it, so files exported on a Mac import here and b
 ## Build and check
 
 - Rust tests: `cd core && cargo test`. Every rule gets a test here first. Rust is formatted with `cargo fmt` (`rustfmt.toml` in each crate) and has no clippy warnings (`cargo clippy --all-targets -- -D warnings`); CI checks both.
-- The app on Windows (MSVC toolchain): `cd desktop/src-tauri && cargo build --release` gives `target/release/OpenBoard.exe`, about 5 MB, WebView2's loader linked in. On Linux, `cargo build --target x86_64-pc-windows-gnu` (MinGW) checks it compiles; that build needs `WebView2Loader.dll` beside it, so ship the MSVC one. CI (`.github/workflows/windows.yml`) tests the core on Windows, lints and builds the app, runs it as the command, and keeps the exe as an artifact. A `v*` tag publishes a release with it (`release.yml`).
-- After every UI change: run the preview (`cd desktop/preview && cargo run -- /tmp/ob-check.sqlite`) and `node check.mjs /tmp/ob-check.sqlite`; every line must be OK, then look at the light and dark shots in `/tmp/OpenBoard-desktop-shots/`.
-- Tests, previews, and checks use a store in a temporary folder. Never touch the real store in `%APPDATA%\OpenBoard\`.
+- The app on Windows (MSVC toolchain): `cd desktop/src-tauri && cargo build --release` gives `target/release/Laneboard.exe`, about 5 MB, WebView2's loader linked in. On Linux, `cargo build --target x86_64-pc-windows-gnu` (MinGW) checks it compiles; that build needs `WebView2Loader.dll` beside it, so ship the MSVC one. CI (`.github/workflows/windows.yml`) tests the core on Windows, lints and builds the app, runs it as the command, and keeps the exe as an artifact. A `v*` tag publishes a release with it (`release.yml`).
+- After every UI change: run the preview (`cd desktop/preview && cargo run -- /tmp/ob-check.sqlite`) and `node check.mjs /tmp/ob-check.sqlite`; every line must be OK, then look at the light and dark shots in `/tmp/Laneboard-desktop-shots/`.
+- Tests, previews, and checks use a store in a temporary folder. Never touch the real store in `%APPDATA%\Laneboard\`.
 - A change is done when `cargo test` passes, clippy and fmt are clean, `check.mjs` passes, and you looked at the shots.
 
 ## Rules

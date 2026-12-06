@@ -1,4 +1,4 @@
-// OpenBoard's window on Windows. All rules live in the Rust core; this file shows its data and
+// Laneboard's window on Windows. All rules live in the Rust core; this file shows its data and
 // sends every change through `store` (see src-tauri/src/commands.rs), then shows what came back.
 
 import { escapeHtml as e, renderMarkdown, toggleCheck } from "./markdown.js";
@@ -223,7 +223,7 @@ function applyTheme() {
   sidebar.classList.toggle("dark", p?.theme_mode === "dark");
   sidebar.classList.toggle("light", p?.theme_mode === "light");
   $("#app").classList.toggle("no-sidebar", localStorage.getItem("sidebar") === "hidden");
-  document.title = p ? `${p.name} – OpenBoard` : "OpenBoard";
+  document.title = p ? `${p.name} – Laneboard` : "Laneboard";
 }
 
 function renderSidebar() {
@@ -484,10 +484,10 @@ function renderProjects(page) {
       <button class="btn" data-action="export-all">Export all…</button>
       <button class="btn" data-action="import">Import…</button>
     </div>
-    <p class="sub" style="color:var(--text-3);font-size:12px;user-select:text">Data file: ${e(S.info?.path ?? "")}<br>OpenBoard ${e(S.info?.version ?? "")}</p>
+    <p class="sub" style="color:var(--text-3);font-size:12px;user-select:text">Data file: ${e(S.info?.path ?? "")}<br>Laneboard ${e(S.info?.version ?? "")}</p>
     <div class="section-title">Agents</div>
     <p style="color:var(--text-2);max-width:680px">Agents read and change work items with this app's command, or as an MCP server. For Claude Code:</p>
-    <pre class="md" style="margin:0"><code style="user-select:text;display:block;padding:10px;background:var(--lane);border-radius:8px;font:12.5px var(--mono);white-space:pre-wrap">claude mcp add openboard -- "${e(S.info?.exe ?? "OpenBoard.exe")}" mcp</code></pre>
+    <pre class="md" style="margin:0"><code style="user-select:text;display:block;padding:10px;background:var(--lane);border-radius:8px;font:12.5px var(--mono);white-space:pre-wrap">claude mcp add laneboard -- "${e(S.info?.exe ?? "Laneboard.exe")}" mcp</code></pre>
     </div>`;
 }
 
@@ -1102,8 +1102,8 @@ async function exportData(projectId) {
   const p = projectId && projectById(projectId);
   const stamp = new Date().toISOString().slice(0, 10);
   const path = await pickFile("save", {
-    defaultPath: `${p ? p.name : "OpenBoard"} ${stamp}.json`,
-    filters: [{ name: "OpenBoard export", extensions: ["json"] }],
+    defaultPath: `${p ? p.name : "Laneboard"} ${stamp}.json`,
+    filters: [{ name: "Laneboard export", extensions: ["json"] }],
   });
   if (!path) return;
   try {
@@ -1115,13 +1115,13 @@ async function exportData(projectId) {
 }
 
 async function importData() {
-  const path = await pickFile("open", { multiple: false, filters: [{ name: "OpenBoard export", extensions: ["json"] }] });
+  const path = await pickFile("open", { multiple: false, filters: [{ name: "Laneboard export", extensions: ["json"] }] });
   if (!path) return;
   const answer = await promptDialog("Import", [
     { name: "mode", label: "How", options: [["merge", "Add to my projects (same items are updated)"], ["replace", "Replace everything"]], value: "merge" },
   ], "Import");
   if (!answer) return;
-  if (answer.mode === "replace" && !(await confirmDialog("Replace all data?", "Every project now in OpenBoard is deleted first. Export a copy before, if unsure.", "Replace"))) return;
+  if (answer.mode === "replace" && !(await confirmDialog("Replace all data?", "Every project now in Laneboard is deleted first. Export a copy before, if unsure.", "Replace"))) return;
   try {
     const summary = await invoke("import_from_file", { path: typeof path === "string" ? path : path.path, mode: answer.mode });
     toast(`Imported ${summary.projects} projects and ${summary.tasks} work items.`);

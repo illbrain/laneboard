@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. OpenBoard is kept small on purpose: one person's projects, on their PC, with
+Thanks for helping. Laneboard is kept small on purpose: one person's projects, on their PC, with
 no accounts or servers. Changes that keep it lean are the easiest to take.
 
 ## Before you start
@@ -20,7 +20,7 @@ no accounts or servers. Changes that keep it lean are the easiest to take.
    shots (see [AGENTS.md](AGENTS.md#build-and-check)).
 5. Every new action is reachable from the keyboard: a shortcut, or a command in the Ctrl+K palette.
 
-The second half of `AGENTS.md` (Working on OpenBoard's code) is the map of the code and its rules;
+The second half of `AGENTS.md` (Working on Laneboard's code) is the map of the code and its rules;
 it's written for AI agents, and it's just as useful for people.
 
 Tests and previews use a store in a temporary folder; they never touch your real data.

@@ -1,4 +1,4 @@
-//! What agents use: the `openboard` command and its MCP server (`openboard mcp`) both call `call`
+//! What agents use: the `laneboard` command and its MCP server (`laneboard mcp`) both call `call`
 //! with a tool name and JSON arguments, and get JSON back. Everything goes through `ProjectStore`, so
 //! agents follow the same rules as the app and every edit lands in the task's history.
 //!
@@ -14,10 +14,10 @@ use crate::model::{Lane, Module, Priority, Project, TaskItem, TaskKind, TaskLabe
 use crate::store::ProjectStore;
 
 const AGENTS_MD: &str = include_str!("../../AGENTS.md");
-/// Where the guide ends in `AGENTS.md`; what follows is for people and agents changing OpenBoard's code.
+/// Where the guide ends in `AGENTS.md`; what follows is for people and agents changing Laneboard's code.
 const GUIDE_END: &str = "<!-- The app's built-in guide";
 
-/// The guide for agents, shown by `openboard help` and sent to MCP clients when they connect: the
+/// The guide for agents, shown by `laneboard help` and sent to MCP clients when they connect: the
 /// first part of `AGENTS.md`, up to its marker line.
 pub fn guide() -> &'static str {
     AGENTS_MD.split(GUIDE_END).next().unwrap_or(AGENTS_MD).trim_end()
@@ -530,7 +530,7 @@ pub fn handle_mcp(store: &Arc<ProjectStore>, message: &Value) -> Option<Value> {
         "initialize" => Ok(json!({
             "protocolVersion": params.get("protocolVersion").and_then(Value::as_str).unwrap_or("2025-06-18"),
             "capabilities": { "tools": {} },
-            "serverInfo": { "name": "openboard", "version": env!("CARGO_PKG_VERSION") },
+            "serverInfo": { "name": "laneboard", "version": env!("CARGO_PKG_VERSION") },
             "instructions": guide(),
         })),
         "ping" => Ok(json!({})),
@@ -577,7 +577,7 @@ pub enum Command {
     Refused(String),
 }
 
-/// Turns `openboard edit WEB-12 --title X --add-label Bug` into a tool and its arguments. `--store`
+/// Turns `laneboard edit WEB-12 --title X --add-label Bug` into a tool and its arguments. `--store`
 /// is taken out before this.
 pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
     let Some((command, rest)) = args.split_first() else { return Ok(Command::Help) };
@@ -629,7 +629,7 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
         index += 1;
     }
     let need = |count: usize, usage: &str| -> Result<(), CoreError> {
-        if positional.len() < count { Err(CoreError::invalid(format!("Usage: openboard {usage}"))) } else { Ok(()) }
+        if positional.len() < count { Err(CoreError::invalid(format!("Usage: laneboard {usage}"))) } else { Ok(()) }
     };
     let tool = match command.as_str() {
         "help" | "--help" | "-h" => return Ok(Command::Help),
@@ -688,14 +688,14 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
             need(1, "delete <ID> --yes")?;
             if options.remove("yes").is_none() {
                 return Ok(Command::Refused(format!(
-                    "Deleting {} can't be undone. Run `openboard delete {} --yes` to confirm.",
+                    "Deleting {} can't be undone. Run `laneboard delete {} --yes` to confirm.",
                     positional[0], positional[0]
                 )));
             }
             options.insert("id".into(), json!(positional[0]));
             "delete_task"
         }
-        other => return Err(CoreError::invalid(format!("Unknown command '{other}'. Run `openboard help`."))),
+        other => return Err(CoreError::invalid(format!("Unknown command '{other}'. Run `laneboard help`."))),
     };
     Ok(Command::Tool(tool, Value::Object(options)))
 }
@@ -705,9 +705,9 @@ mod tests {
     #[test]
     fn the_built_in_guide_stops_before_the_notes_for_code_changes() {
         let guide = super::guide();
-        assert!(guide.starts_with("# Working with OpenBoard tasks"));
+        assert!(guide.starts_with("# Working with Laneboard tasks"));
         assert!(guide.contains("## Where the data is"));
-        assert!(!guide.contains("Working on OpenBoard's code"));
+        assert!(!guide.contains("Working on Laneboard's code"));
         assert!(!guide.contains("<!--"));
     }
 
@@ -919,7 +919,7 @@ mod tests {
     fn mcp_lists_tools_and_answers_calls() {
         let store = store();
         let init = handle_mcp(&store, &json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } })).unwrap();
-        assert_eq!(init["result"]["serverInfo"]["name"], "openboard");
+        assert_eq!(init["result"]["serverInfo"]["name"], "laneboard");
         assert!(init["result"]["instructions"].as_str().unwrap().contains("WEB-12"));
         assert!(handle_mcp(&store, &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none());
 
