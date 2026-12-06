@@ -44,10 +44,15 @@ jobs:
           version="${VERSION#v}"
           sed -i "0,/^version = \".*\"/s//version = \"$version\"/" Cargo.toml
           sed -i "s/\"version\": \".*\"/\"version\": \"$version\"/" tauri.conf.json
+          # Only this crate's own entry in Cargo.lock changes, so --locked passes below.
+          cargo update --workspace
+      - name: Lints
+        working-directory: desktop/src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: Build the app
         working-directory: desktop/src-tauri
         # The MSVC build links the WebView2 loader statically: one file, nothing next to it.
-        run: cargo build --release
+        run: cargo build --release --locked
       - name: Check it runs as the command
         shell: bash
         run: |

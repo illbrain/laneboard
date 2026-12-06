@@ -1,6 +1,6 @@
 # Checks the Rust core's formatting and lints and runs its tests on every push and pull request. The core holds all
-# the rules, so this catches most mistakes; it runs on Linux because it's fast
-# and free. The app itself is built by the release workflow on a Mac.
+# the rules, so this catches most mistakes; it runs on Linux because it's fast and free. The
+# Windows app is built and checked by windows.yml.
 name: CI
 
 on:
@@ -29,3 +29,7 @@ jobs:
       - name: Tests
         run: cargo test --locked
         working-directory: core
+      - name: Formatting of the desktop app
+        run: |
+          cargo fmt --check --manifest-path desktop/src-tauri/Cargo.toml
+          cargo fmt --check --manifest-path desktop/preview/Cargo.toml
