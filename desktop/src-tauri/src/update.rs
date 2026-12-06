@@ -1,4 +1,4 @@
-//! Updates (#7). Laneboard is one portable exe, so it updates itself in place: it asks GitHub for
+//! Updates (#6). Laneboard is one portable exe, so it updates itself in place: it asks GitHub for
 //! the latest release, downloads `Laneboard.exe` and its `.sha256`, checks the hash, moves the
 //! running exe aside (Windows allows renaming a running exe), puts the new one in its place, and
 //! starts it. The window never names a URL: Rust only downloads from this repository's releases.

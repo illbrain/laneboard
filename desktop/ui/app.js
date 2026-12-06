@@ -706,7 +706,7 @@ async function setTerminalCommand(on) {
   if (node) node.innerHTML = terminalRow();
 }
 
-// ---------------------------------------------------------------- updates (#7)
+// ---------------------------------------------------------------- updates (#6)
 
 async function checkForUpdate(force) {
   let found;

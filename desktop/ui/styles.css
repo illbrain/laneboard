@@ -359,7 +359,7 @@ label.row > span { color: var(--text-2); }
 .toggle:checked { background: var(--accent); border-color: var(--accent); }
 .toggle:checked::after { left: 23px; background: white; }
 
-/* Update notice (#7) */
+/* Update notice (#6) */
 #update { position: fixed; right: 16px; bottom: 16px; width: 380px; max-width: calc(100vw - 32px); z-index: 50;
   background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18); padding: 12px 14px; }
 #update .update-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

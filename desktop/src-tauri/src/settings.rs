@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 pub struct Settings {
     /// Make a backup every day (backups before imports, restores, and upgrades always happen).
     pub automatic_backups: bool,
-    /// Ask GitHub for a newer release when the app starts (#7).
+    /// Ask GitHub for a newer release when the app starts (#6).
     pub check_for_updates: bool,
     /// The folder Laneboard put on the user PATH, to find its entry again if the exe moves. Only
     /// `set_terminal_command` changes it.
