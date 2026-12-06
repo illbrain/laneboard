@@ -10,10 +10,22 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::dispatch::{Args, Reply, call, reply};
+use crate::settings::{Settings, SettingsFile};
 
 pub struct AppState {
     pub store: Arc<ProjectStore>,
     pub store_path: PathBuf,
+    pub settings: Arc<SettingsFile>,
+}
+
+#[tauri::command]
+pub fn get_settings(state: tauri::State<'_, AppState>) -> Settings {
+    state.settings.get()
+}
+
+#[tauri::command]
+pub fn set_settings(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
+    state.settings.set(settings)
 }
 
 #[tauri::command]

@@ -111,8 +111,28 @@ cli("add", "OB", "Added by an agent", "--status", "doing");
 await page.waitForTimeout(2200);
 check("agent change appears", await page.isVisible('.card:has-text("Added by an agent")'));
 
+// Settings: open with Ctrl+,, and options take effect at once.
+await page.keyboard.press("Escape");
+await page.keyboard.press("Control+,");
+await page.click("[data-settings-tab=board]");
+await page.uncheck('[data-pref="showBacklog"]');
+await page.keyboard.press("Escape");
+check("Settings hides the Backlog column", !(await page.isVisible('.lane-head:has-text("Backlog")')));
+await page.keyboard.press("Control+,");
+await page.check('[data-pref="showBacklog"]');
+await page.click("[data-settings-tab=appearance]");
+await page.selectOption('[data-pref="theme"]', "dark");
+check("Settings switches to dark", (await page.getAttribute("html", "data-theme")) === "dark");
+await page.selectOption('[data-pref="theme"]', "system");
+await page.click("[data-settings-tab=data]");
+await page.uncheck('[data-setting="automatic_backups"]');
+await page.waitForTimeout(200);
+const saved = await page.evaluate(() => window.__TAURI__.core.invoke("get_settings"));
+check("automatic backups can be turned off", saved.automatic_backups === false);
+await page.check('[data-setting="automatic_backups"]');
+await page.screenshot({ path: `${out}/settings.png` });
+
 // Backups: make one, change the data through the command, restore, and the change is gone.
-await page.keyboard.press("Control+p");
 await page.click("[data-action=back-up-now]");
 await page.waitForSelector('#backups .row:has-text("Made by hand")');
 check("back up now lists the backup", (await page.locator("#backups [data-backup]").count()) >= 1);
@@ -123,7 +143,7 @@ await page.waitForTimeout(600);
 check("restore brings the data back", !JSON.stringify(cli("search", "Gone after restore")).includes("Gone after restore"));
 check("restore was backed up first", await page.isVisible('#backups .row:has-text("Before a restore")'));
 await page.screenshot({ path: `${out}/backups.png` });
-await page.click('[data-project-row] [data-goto="board"] >> nth=0');
+await page.keyboard.press("Escape");
 
 // Project switching with Ctrl+2 and back.
 await page.keyboard.press("Control+2");

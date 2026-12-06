@@ -113,6 +113,41 @@ function priorityIcon(priority, size = 14) {
   return svg(bar(0, 2.2, 4) + bar(1, 6.7, 7) + bar(2, 11.2, 10), size, 'style="color:var(--text-2)"');
 }
 
+// ---------------------------------------------------------------- preferences
+
+// Settings that only change the window: kept in its local storage, not in the data. The ones the
+// Rust side needs (automatic backups, update checks) are in `settings.json`: `S.settings`.
+const PREF_DEFAULTS = {
+  launch: "last", // last | overview | board
+  newAtTop: true,
+  confirmDeletes: true,
+  theme: "system", // system | light | dark
+  accent: "project", // project | a color token
+  density: "comfortable", // comfortable | compact
+  showPins: true,
+  showPlanning: true,
+  showBacklog: true,
+  doneDays: 0, // 0 shows every finished item
+  card: { id: true, priority: true, labels: true, due: true, module: true },
+};
+
+function loadPrefs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("prefs") || "{}");
+    return { ...PREF_DEFAULTS, ...saved, card: { ...PREF_DEFAULTS.card, ...(saved.card ?? {}) } };
+  } catch {
+    return structuredClone(PREF_DEFAULTS);
+  }
+}
+const P = loadPrefs();
+
+function setPref(key, value) {
+  if (key.startsWith("card.")) P.card[key.slice(5)] = value;
+  else P[key] = value;
+  localStorage.setItem("prefs", JSON.stringify(P));
+  render();
+}
+
 // ---------------------------------------------------------------- state
 
 const S = {
@@ -128,6 +163,9 @@ const S = {
   pending: null, // { id, title?, notes? } text edits not saved yet
   folded: JSON.parse(localStorage.getItem("folded") || "{}"),
   info: null,
+  settings: null, // from settings.json
+  settingsTab: localStorage.getItem("settingsTab") || "general",
+  backFromSettings: "board",
 };
 
 const project = () => S.projects.find((p) => p.id === S.projectId);
@@ -196,7 +234,7 @@ async function openProject(id, view) {
 
 function setView(view, draw = true) {
   S.view = view;
-  if (view !== "projects") localStorage.setItem("view", view);
+  if (view !== "projects" && view !== "app-settings") localStorage.setItem("view", view);
   if (draw) render();
 }
 
@@ -212,8 +250,8 @@ function render() {
 function applyTheme() {
   const p = project();
   const root = document.documentElement.style;
-  const accent = colorOf(p?.color);
-  const theme = p?.theme_colors?.length ? p.theme_colors : [accent];
+  const accent = colorOf(P.accent === "project" ? p?.color : P.accent);
+  const theme = p?.theme_colors?.length ? p.theme_colors : [colorOf(p?.color)];
   root.setProperty("--accent", accent);
   root.setProperty("--theme-a", theme[0]);
   root.setProperty("--theme-b", theme[1] ?? theme[0]);
@@ -223,6 +261,12 @@ function applyTheme() {
   sidebar.classList.toggle("dark", p?.theme_mode === "dark");
   sidebar.classList.toggle("light", p?.theme_mode === "light");
   $("#app").classList.toggle("no-sidebar", localStorage.getItem("sidebar") === "hidden");
+  document.body.classList.toggle("compact", P.density === "compact");
+  if (document.documentElement.dataset.theme !== P.theme) {
+    document.documentElement.dataset.theme = P.theme;
+    // The title bar follows too; `null` hands it back to Windows.
+    tauri.window?.getCurrentWindow?.().setTheme(P.theme === "system" ? null : P.theme).catch(() => {});
+  }
   document.title = p ? `${p.name} – Laneboard` : "Laneboard";
 }
 
@@ -268,9 +312,9 @@ function renderSidebar() {
       ${nav("board", ICON.board, "Work items", open || "")}
       ${nav("modules", ICON.module, "Modules", S.modules.length || "")}
       ${nav("labels", ICON.label, "Labels", S.labels.length || "")}
-      ${section("pins", "Pinned", pins)}
-      ${section("modules", "Modules", modules)}
-      ${section("labels", "Labels", labels)}
+      ${P.showPins ? section("pins", "Pinned", pins) : ""}
+      ${P.showPlanning ? section("modules", "Modules", modules) : ""}
+      ${P.showPlanning ? section("labels", "Labels", labels) : ""}
       <div style="height:10px"></div>
       ${nav("archived", ICON.archive, "Archived", S.archived.length || "")}
       ${nav("settings", ICON.gear, "Project settings")}`;
@@ -283,6 +327,7 @@ function renderSidebar() {
     })
     .join("");
   $("#spacebar").innerHTML = `
+    <button class="btn ghost icon small" data-action="open-settings" title="Settings (Ctrl+,)">${ICON.gear}</button>
     <button class="btn ghost icon small" data-view="projects" title="All projects (Ctrl+P)">${ICON.projects}</button>
     <div class="spaces">${spaces}</div>
     <button class="btn ghost icon small" data-action="new-project" title="New project (Ctrl+Shift+N)">${ICON.plus}</button>`;
@@ -292,6 +337,7 @@ function renderPage() {
   const page = $("#page");
   const p = project();
   if (S.view === "projects") return renderProjects(page);
+  if (S.view === "app-settings") return renderAppSettings(page);
   if (!p) {
     page.innerHTML = `<div class="empty"><div><h2>No projects yet</h2><p>Make one to start planning.</p>
       <button class="btn primary" data-action="new-project">${ICON.plus} New Project</button></div></div>`;
@@ -310,9 +356,18 @@ function renderPage() {
 // ---------------------------------------------------------------- board and list
 
 function visibleTasks() {
+  const doneSince = P.doneDays ? Date.now() - P.doneDays * 86_400_000 : 0;
   return S.tasks.filter(
-    (t) => (!S.filter.label || t.label_ids.includes(S.filter.label)) && (!S.filter.module || t.module_id === S.filter.module),
+    (t) =>
+      (!S.filter.label || t.label_ids.includes(S.filter.label)) &&
+      (!S.filter.module || t.module_id === S.filter.module) &&
+      !(doneSince && t.status === "done" && (t.completed_at ?? 0) < doneSince),
   );
+}
+
+/** The lanes the board shows: all, or all but the Backlog when Settings hides it. */
+function boardLanes() {
+  return S.lanes.filter((lane) => P.showBacklog || lane.status !== "backlog");
 }
 
 function dueChip(task) {
@@ -333,10 +388,14 @@ function moduleChip(task) {
 }
 
 function cardHtml(task) {
+  const show = P.card;
+  const priority = show.priority && task.priority !== "none" ? priorityIcon(task.priority, 13) : "";
+  const top = show.id || priority
+    ? `<div class="top">${show.id ? `${kindIcon(task.kind, 13)}<span class="id">${e(taskKey(task))}</span>` : ""}<span style="flex:1"></span>${priority}</div>`
+    : "";
+  const meta = `${show.due ? dueChip(task) : ""}${show.module ? moduleChip(task) : ""}${show.labels ? labelChips(task) : ""}`;
   return `<div class="card${task.id === S.selectedId ? " selected" : ""}${task.status === "done" ? " done" : ""}" draggable="true" data-task="${task.id}">
-    <div class="top">${kindIcon(task.kind, 13)}<span class="id">${e(taskKey(task))}</span><span style="flex:1"></span>${task.priority !== "none" ? priorityIcon(task.priority, 13) : ""}</div>
-    <div class="title">${e(task.title)}</div>
-    <div class="meta">${dueChip(task)}${moduleChip(task)}${labelChips(task)}</div>
+    ${top}<div class="title">${e(task.title)}</div>${meta ? `<div class="meta">${meta}</div>` : ""}
   </div>`;
 }
 
@@ -362,7 +421,7 @@ function renderBoard(page, p) {
   const tasks = visibleTasks();
   const byLane = (lane) => tasks.filter((t) => t.lane_id === lane.id);
   if (S.layout === "list") {
-    const groups = S.lanes
+    const groups = boardLanes()
       .map((lane) => {
         const rows = byLane(lane)
           .map((t) => `<div class="list-row${t.id === S.selectedId ? " selected" : ""}" data-task="${t.id}">
@@ -375,7 +434,7 @@ function renderBoard(page, p) {
     page.innerHTML = `${boardHeader(p)}<div class="page-body" style="padding:0"><div class="list">${groups}</div></div>`;
     return;
   }
-  const lanes = S.lanes
+  const lanes = boardLanes()
     .map((lane) => {
       const cards = byLane(lane).map(cardHtml).join("");
       return `<div class="lane" data-lane="${lane.id}">
@@ -469,7 +528,6 @@ function renderArchived(page, p) {
 }
 
 function renderProjects(page) {
-  setTimeout(loadBackups);
   const rows = S.allProjects
     .map((p, i) => `<div class="row" data-project-row="${p.id}">${projectIcon(p)}
       <span class="grow">${e(p.name)} <span class="sub">${e(p.key)}${p.archived ? " · archived" : ""}</span></span>
@@ -480,22 +538,7 @@ function renderProjects(page) {
     .join("");
   page.innerHTML = `<div class="page-head"><h1>Projects</h1><button class="btn primary small" data-action="new-project">${ICON.plus} New Project</button></div>
     <div class="page-body"><div class="rows">${rows || `<div class="row sub">No projects yet.</div>`}</div>
-    <div class="section-title">Data</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn" data-action="export-all">Export all…</button>
-      <button class="btn" data-action="import">Import…</button>
-    </div>
-    <div class="section-title">Backups</div>
-    <p style="color:var(--text-2);max-width:680px;margin-top:0">Laneboard keeps a copy of all data every day, and before every import, restore, and upgrade: the last week, then one a month for half a year.</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-      <button class="btn" data-action="back-up-now">Back up now</button>
-      <button class="btn" data-action="open-backups">Open backups folder</button>
-    </div>
-    <div class="rows" id="backups"><div class="row sub">Loading…</div></div>
-    <p class="sub" style="color:var(--text-3);font-size:12px;user-select:text">Data file: ${e(S.info?.path ?? "")}<br>Laneboard ${e(S.info?.version ?? "")}</p>
-    <div class="section-title">Agents</div>
-    <p style="color:var(--text-2);max-width:680px">Agents read and change work items with this app's command, or as an MCP server. For Claude Code:</p>
-    <pre class="md" style="margin:0"><code style="user-select:text;display:block;padding:10px;background:var(--lane);border-radius:8px;font:12.5px var(--mono);white-space:pre-wrap">claude mcp add laneboard -- "${e(S.info?.exe ?? "Laneboard.exe")}" mcp</code></pre>
+    <p style="color:var(--text-3);font-size:13px">Export, import, backups, and the agent setup are in <a href="#" data-goto-settings="data">Settings</a> (Ctrl+,).</p>
     </div>`;
 }
 
@@ -534,10 +577,105 @@ async function restoreBackup(name) {
     S.selectedId = null;
     toast(`Restored the backup from ${when}.`);
     await reload();
-    setView("projects");
+    openSettings("data");
   } catch {
     // shown as a toast
   }
+}
+
+// ---------------------------------------------------------------- Settings (Ctrl+,)
+
+const SETTINGS_TABS = [
+  ["general", "General"], ["appearance", "Appearance"], ["board", "Board and sidebar"],
+  ["data", "Data and backups"], ["agents", "Agents"], ["about", "About"],
+];
+
+function settingRow(label, hint, control) {
+  return `<div class="row"><div class="label">${e(label)}${hint ? `<span class="hint">${e(hint)}</span>` : ""}</div>${control}</div>`;
+}
+function prefToggle(key) {
+  const value = key.startsWith("card.") ? P.card[key.slice(5)] : P[key];
+  return `<input type="checkbox" class="toggle" data-pref="${key}"${value ? " checked" : ""}>`;
+}
+function prefSelect(key, options, kind = "text") {
+  return `<select class="field" data-pref="${key}" data-kind="${kind}">${options
+    .map(([value, label]) => `<option value="${e(String(value))}"${String(P[key]) === String(value) ? " selected" : ""}>${e(label)}</option>`)
+    .join("")}</select>`;
+}
+
+function renderAppSettings(page) {
+  const tab = S.settingsTab;
+  const tabs = SETTINGS_TABS.map(([id, name]) => `<button class="${id === tab ? "on" : ""}" data-settings-tab="${id}">${name}</button>`).join("");
+  let body = "";
+  if (tab === "general") {
+    body = `<div class="rows">
+      ${settingRow("Open at start", "What Laneboard shows when it starts.", prefSelect("launch", [["last", "Where I left off"], ["overview", "Overview"], ["board", "Work items"]]))}
+      ${settingRow("Add new work items", "In their lane, from the + buttons and Ctrl+N.", prefSelect("newAtTop", [[true, "At the top"], [false, "At the bottom"]], "bool"))}
+      ${settingRow("Ask before deleting work items", "Archiving never asks: it can be undone.", prefToggle("confirmDeletes"))}
+    </div>`;
+  } else if (tab === "appearance") {
+    body = `<div class="rows">
+      ${settingRow("Theme", "", prefSelect("theme", [["system", "Follow Windows"], ["light", "Light"], ["dark", "Dark"]]))}
+      ${settingRow("Accent color", "Buttons, selection, and links.", prefSelect("accent", [["project", "Each project's color"], ...Object.keys(COLORS).map((c) => [c, c[0].toUpperCase() + c.slice(1)])]))}
+      ${settingRow("Cards", "", prefSelect("density", [["comfortable", "Comfortable"], ["compact", "Compact"]]))}
+    </div>
+    <p style="color:var(--text-3);font-size:13px">Each project's own colors, gradient, and sidebar look are in its Project settings.</p>`;
+  } else if (tab === "board") {
+    body = `<div class="section-title">Board</div><div class="rows">
+      ${settingRow("Show the Backlog as the first column", "", prefToggle("showBacklog"))}
+      ${settingRow("Done lanes show", "Older finished items stay in your data and exports.", prefSelect("doneDays", [[0, "Everything"], [7, "The last 7 days"], [30, "The last 30 days"]], "number"))}
+    </div>
+    <div class="section-title">Show on cards</div><div class="rows">
+      ${settingRow("Type and id", "", prefToggle("card.id"))}
+      ${settingRow("Priority", "", prefToggle("card.priority"))}
+      ${settingRow("Due date", "", prefToggle("card.due"))}
+      ${settingRow("Module", "", prefToggle("card.module"))}
+      ${settingRow("Labels", "", prefToggle("card.labels"))}
+    </div>
+    <div class="section-title">Sidebar</div><div class="rows">
+      ${settingRow("Show pinned items", "", prefToggle("showPins"))}
+      ${settingRow("Show modules and labels", "", prefToggle("showPlanning"))}
+      ${settingRow("Width", "Drag the sidebar's edge to change it.", `<button class="btn small" data-action="reset-sidebar">Reset</button>`)}
+    </div>`;
+  } else if (tab === "data") {
+    const automatic = S.settings?.automatic_backups ?? true;
+    body = `<div class="rows">
+      ${settingRow("Data file", S.info?.path ?? "", `<button class="btn small" data-action="copy-path">Copy path</button>`)}
+      ${settingRow("Export and import", "JSON files, the same format as OpenBoard for Mac.", `<div style="display:flex;gap:8px"><button class="btn small" data-action="export-all">Export all…</button><button class="btn small" data-action="import">Import…</button></div>`)}
+    </div>
+    <div class="section-title">Backups</div><div class="rows">
+      ${settingRow("Back up every day", "Before imports, restores, and upgrades Laneboard always backs up. Kept: the last week, then one a month for half a year.", `<input type="checkbox" class="toggle" data-setting="automatic_backups"${automatic ? " checked" : ""}>`)}
+      ${settingRow("Backups", "", `<div style="display:flex;gap:8px"><button class="btn small" data-action="back-up-now">Back up now</button><button class="btn small" data-action="open-backups">Open folder</button></div>`)}
+    </div>
+    <div class="rows" id="backups" style="margin-top:10px"><div class="row sub">Loading…</div></div>`;
+    setTimeout(loadBackups);
+  } else if (tab === "agents") {
+    const line = `claude mcp add laneboard -- "${S.info?.exe ?? "Laneboard.exe"}" mcp`;
+    body = `<p style="color:var(--text-2)">Agents read and change your work items with Laneboard's command, or as an MCP server. Every change shows here within a second and is kept in the item's history; agents archive instead of deleting.</p>
+    <div class="section-title">Claude Code</div>
+    <div style="display:flex;gap:8px;align-items:flex-start">
+      <code style="user-select:text;flex:1;display:block;padding:10px;background:var(--lane);border-radius:8px;font:12.5px var(--mono);white-space:pre-wrap;overflow-wrap:anywhere">${e(line)}</code>
+      <button class="btn small" data-action="copy-mcp">Copy</button></div>
+    <div class="section-title">Command</div>
+    <p style="color:var(--text-2)">With arguments, <code>Laneboard.exe</code> is the <code>laneboard</code> command: <code>Laneboard.exe tasks WEB</code>, <code>Laneboard.exe help</code>.</p>`;
+  } else {
+    body = `<div class="rows">
+      ${settingRow(`Laneboard ${S.info?.version ?? ""}`, "A small project manager for one person. Based on OpenBoard for Mac. MIT license.", `<button class="btn small" data-action="open-releases">Release notes</button>`)}
+    </div>`;
+  }
+  page.innerHTML = `<div class="page-head"><h1>Settings</h1><button class="btn ghost icon small" data-action="close-settings" title="Close (Esc)">${ICON.close}</button></div>
+    <nav class="settings-tabs">${tabs}</nav>
+    <div class="page-body"><div class="settings">${body}</div></div>`;
+}
+
+function openSettings(tab) {
+  if (S.view !== "app-settings") S.backFromSettings = S.view;
+  if (tab) S.settingsTab = tab;
+  localStorage.setItem("settingsTab", S.settingsTab);
+  setView("app-settings");
+}
+function closeSettings() {
+  setView(S.backFromSettings && S.backFromSettings !== "app-settings" ? S.backFromSettings : "board");
 }
 
 function renderSettings(page, p) {
@@ -752,8 +890,10 @@ async function archiveTask(id) {
 async function deleteTask(id) {
   const task = taskById(id);
   if (!task) return;
-  const sure = await confirmDialog(`Delete ${taskKey(task)} for good?`, "It can't be restored, and its history goes too. Archive keeps it instead.", "Delete");
-  if (!sure) return;
+  if (P.confirmDeletes) {
+    const sure = await confirmDialog(`Delete ${taskKey(task)} for good?`, "It can't be restored, and its history goes too. Archive keeps it instead.", "Delete");
+    if (!sure) return;
+  }
   S.pending = null;
   await api("delete_task", { id });
   if (S.selectedId === id) S.selectedId = null;
@@ -855,7 +995,7 @@ async function newTaskDialog(laneId) {
     if (!data.title.trim()) return $("[name=title]", box).focus();
     const labelIds = [...box.querySelectorAll(".label-pick.on")].map((n) => n.dataset.toggleLabel);
     try {
-      let task = await api("create_task", { lane_id: data.lane, title: data.title, at_top: true });
+      let task = await api("create_task", { lane_id: data.lane, title: data.title, at_top: P.newAtTop });
       const extra = {
         notes: data.notes ?? "",
         priority: data.priority,
@@ -944,6 +1084,8 @@ const COMMANDS = [
   ["Archived work items", "", () => setView("archived")],
   ["Project settings", "", () => setView("settings")],
   ["All projects", "Ctrl+P", () => setView("projects")],
+  ["Settings", "Ctrl+,", () => openSettings()],
+  ["Back up now", "", () => api("back_up_now").then(() => toast("Backed up."))],
   ["Show Kanban", "", () => setLayout("kanban")],
   ["Show List", "", () => setLayout("list")],
   ["Hide or show the sidebar", "Ctrl+\\", () => toggleSidebar()],
@@ -1248,6 +1390,13 @@ document.addEventListener("click", async (event) => {
   const inPanel = target.closest("#panel");
 
   if (action) return runAction(action, target, event);
+  const settingsTab = target.closest("[data-settings-tab]");
+  if (settingsTab) return openSettings(settingsTab.dataset.settingsTab);
+  const gotoSettings = target.closest("[data-goto-settings]");
+  if (gotoSettings) {
+    event.preventDefault();
+    return openSettings(gotoSettings.dataset.gotoSettings);
+  }
   if (target.closest("[data-fold]")) {
     const key = target.closest("[data-fold]").dataset.fold;
     S.folded[key] = !S.folded[key];
@@ -1327,6 +1476,20 @@ async function runAction(action, target, event) {
       await api("set_project_archived", { id: target.closest("[data-project-row]").dataset.projectRow, archived: false });
       return reload().then(() => setView("projects"));
     }
+    case "open-settings": return openSettings();
+    case "close-settings": return closeSettings();
+    case "reset-sidebar":
+      localStorage.removeItem("sidebarWidth");
+      document.documentElement.style.removeProperty("--sidebar-width");
+      return;
+    case "copy-path":
+      await navigator.clipboard.writeText(S.info?.path ?? "");
+      return toast("Copied.");
+    case "copy-mcp":
+      await navigator.clipboard.writeText(`claude mcp add laneboard -- "${S.info?.exe ?? "Laneboard.exe"}" mcp`);
+      return toast("Copied.");
+    case "open-releases":
+      return invoke("open_link", { url: "https://github.com/illbrain/laneboard/releases" }).catch((error) => toast(String(error), true));
     case "back-up-now": {
       const backup = await api("back_up_now").catch(() => null);
       if (backup) toast("Backed up.");
@@ -1368,7 +1531,7 @@ function inlineAdd(laneNode) {
     if (event.key === "Enter" && input.value.trim()) {
       const title = input.value;
       input.value = "";
-      await api("create_task", { lane_id: laneNode.dataset.lane, title, at_top: true });
+      await api("create_task", { lane_id: laneNode.dataset.lane, title, at_top: P.newAtTop });
       S.tasks = await api("tasks", { project_id: S.projectId });
       const keep = document.activeElement === input;
       render();
@@ -1448,6 +1611,24 @@ document.addEventListener("input", (event) => {
 
 document.addEventListener("change", async (event) => {
   const target = event.target;
+  if (target.dataset.pref) {
+    const kind = target.dataset.kind;
+    const value = target.type === "checkbox" ? target.checked
+      : kind === "bool" ? target.value === "true"
+      : kind === "number" ? Number(target.value)
+      : target.value;
+    return setPref(target.dataset.pref, value);
+  }
+  if (target.dataset.setting) {
+    const settings = { ...(S.settings ?? {}), [target.dataset.setting]: target.checked };
+    try {
+      S.settings = await invoke("set_settings", { settings });
+    } catch (error) {
+      toast(String(error), true);
+      target.checked = !target.checked;
+    }
+    return;
+  }
   const id = S.selectedId;
   if (target.matches("#panel [data-prop]")) {
     const prop = target.dataset.prop;
@@ -1553,6 +1734,7 @@ document.addEventListener("keydown", (event) => {
       S.selectedId = null;
       return render();
     }
+    if (S.view === "app-settings") closeSettings();
     return;
   }
   if (!$("#overlay").hidden) return;
@@ -1580,6 +1762,7 @@ document.addEventListener("keydown", (event) => {
     [ctrl && !event.shiftKey && key.toLowerCase() === "n", () => newTaskDialog()],
     [ctrl && event.shiftKey && key.toLowerCase() === "n", () => newProjectDialog()],
     [ctrl && !event.shiftKey && key.toLowerCase() === "p", () => setView("projects")],
+    [ctrl && key === ",", () => (S.view === "app-settings" ? closeSettings() : openSettings())],
     [ctrl && key === "\\", () => toggleSidebar()],
     [ctrl && event.shiftKey && key.toLowerCase() === "l", () => setLayout(S.layout === "kanban" ? "list" : "kanban")],
     [ctrl && event.altKey && key === "ArrowRight", () => stepProject(1)],
@@ -1604,8 +1787,10 @@ function moveSelection(key) {
   const tasks = visibleTasks();
   const current = taskById(S.selectedId);
   if (!current) return tasks[0] && selectTask(tasks[0].id);
-  const lanes = S.lanes.map((lane) => tasks.filter((t) => t.lane_id === lane.id));
-  let laneIndex = S.lanes.findIndex((l) => l.id === current.lane_id);
+  const shown = boardLanes();
+  const lanes = shown.map((lane) => tasks.filter((t) => t.lane_id === lane.id));
+  let laneIndex = shown.findIndex((l) => l.id === current.lane_id);
+  if (laneIndex < 0) return;
   let row = lanes[laneIndex].findIndex((t) => t.id === current.id);
   const list = S.layout === "list";
   if ((key === "ArrowDown" && !list) || (key === "ArrowDown" && list && row < lanes[laneIndex].length - 1)) row = Math.min(row + 1, lanes[laneIndex].length - 1);
@@ -1709,6 +1894,8 @@ $("#sidebar-edge").addEventListener("pointerdown", (event) => {
   const width = localStorage.getItem("sidebarWidth");
   if (width) document.documentElement.style.setProperty("--sidebar-width", `${width}px`);
   S.info = await invoke("store_info");
+  S.settings = await invoke("get_settings").catch(() => null);
+  if (P.launch !== "last") S.view = P.launch;
   await reload();
   // Another connection (the command, an agent over MCP) changed the data: show it.
   await tauri.event.listen("store-changed", () => reload());

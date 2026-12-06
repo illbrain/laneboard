@@ -9,6 +9,7 @@
 
 mod commands;
 mod dispatch;
+mod settings;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -40,7 +41,9 @@ fn main() {
         }
     };
 
-    let state = commands::AppState { store: store.clone(), store_path: path };
+    let folder = path.parent().map(PathBuf::from).unwrap_or_default();
+    let settings = Arc::new(settings::SettingsFile::load(&folder));
+    let state = commands::AppState { store: store.clone(), store_path: path, settings: settings.clone() };
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -52,9 +55,11 @@ fn main() {
             commands::import_from_file,
             commands::open_link,
             commands::open_backups_folder,
+            commands::get_settings,
+            commands::set_settings,
         ])
         .setup(move |app| {
-            watch_store(app.handle().clone(), store);
+            watch_store(app.handle().clone(), store, settings);
             Ok(())
         })
         .run(tauri::generate_context!());
@@ -75,14 +80,15 @@ fn store_path() -> PathBuf {
 }
 
 /// Tells the window when another connection (the command, an agent over MCP) changed the data,
-/// so it reloads within a second, like the Mac app. Also makes the daily backup: at start, and
-/// again each hour, which catches the first hour of a new day while the app stays open.
-fn watch_store(app: tauri::AppHandle, store: Arc<ProjectStore>) {
+/// so it reloads within a second, like the Mac app. Also makes the daily backup, unless turned off
+/// in Settings: at start, and again each hour, which catches a new day while the app stays open.
+fn watch_store(app: tauri::AppHandle, store: Arc<ProjectStore>, settings: Arc<settings::SettingsFile>) {
     std::thread::spawn(move || {
         let mut last = store.data_version().ok();
         let mut seconds: u32 = 0;
         loop {
             if seconds.is_multiple_of(3600)
+                && settings.get().automatic_backups
                 && let Err(error) = store.back_up_daily()
             {
                 eprintln!("Laneboard: the daily backup failed: {error}");
