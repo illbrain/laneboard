@@ -43,7 +43,8 @@ time Laneboard starts; the old folder stays as it was.
 - **Themes.** Each project tints the window with up to three colors; the sidebar can follow
   Windows or stay light or dark. On Windows 11 it all sits on Mica, like Explorer and Settings
   (Settings › Appearance turns it off).
-- **Notes in Markdown:** headings, lists, checklists you tick in place, quotes, code, links.
+- **Notes in Markdown, formatted as you type:** the line you're on shows its Markdown, the rest
+  shows formatted. Headings, lists, checklists you tick in place, quotes, code, links.
 - **Ctrl+K** searches every project and runs any command.
 - **Export and import** as JSON, one project or all.
 - **Automatic backups** every day and before every import, restore, and upgrade: the last week,
@@ -145,4 +146,5 @@ Who builds, reviews, and will approve what gets signed, and what Laneboard sends
 
 ## License
 
-[MIT](LICENSE). Based on OpenBoard by igorsyrbu.
+[MIT](LICENSE). Based on OpenBoard by igorsyrbu. The notes editor is
+[CodeMirror](https://codemirror.net/) (MIT; licenses in `desktop/ui/vendor/codemirror.LICENSES.txt`).

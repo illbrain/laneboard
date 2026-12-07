@@ -34,6 +34,24 @@ jobs:
           done
           exit $status
 
+  # The notes editor's CodeMirror file is built from npm packages. This checks them for known
+  # vulnerabilities, and rebuilds the file to make sure the committed one is exactly what
+  # package-lock.json names.
+  codemirror:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop/vendor/codemirror
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Audit
+        run: npm audit --audit-level=moderate
+      - name: Rebuild and compare
+        run: |
+          npm ci --ignore-scripts --no-fund
+          npm run build
+          git diff --exit-code -- ../../ui/vendor
+
   codeql:
     runs-on: ubuntu-latest
     permissions:
@@ -49,6 +67,10 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: none
+          # Third-party code, built and checked by the codemirror job above.
+          config: |
+            paths-ignore:
+              - desktop/ui/vendor
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           category: /language:${{ matrix.language }}

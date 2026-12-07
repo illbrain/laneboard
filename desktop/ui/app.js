@@ -1,7 +1,8 @@
 // Laneboard's window on Windows. All rules live in the Rust core; this file shows its data and
 // sends every change through `store` (see src-tauri/src/commands.rs), then shows what came back.
 
-import { escapeHtml as e, renderMarkdown, toggleCheck } from "./markdown.js";
+import { escapeHtml as e, renderMarkdown } from "./markdown.js";
+import { notesEditor } from "./notes-editor.js";
 import { EMOJI, EMOJI_GROUPS } from "./emoji.js";
 
 const tauri = window.__TAURI__;
@@ -160,7 +161,7 @@ const S = {
   selectedId: null,
   panelTab: "details",
   filter: { label: null, module: null },
-  editingNotes: false,
+  notesView: null, // the notes editor in the task panel
   pending: null, // { id, title?, notes? } text edits not saved yet
   folded: JSON.parse(localStorage.getItem("folded") || "{}"),
   info: null,
@@ -956,9 +957,8 @@ function renderPanel() {
       <span>Labels</span><div class="label-picks">${S.labels.map((l) => `<span class="chip label-pick${task.label_ids.includes(l.id) ? " on" : ""}" data-toggle-label="${e(l.id)}"><span class="dot" style="background:${colorOf(l.color)}"></span>${e(l.name)}</span>`).join("") || `<span style="color:var(--text-3);font-size:13px">No labels in this project</span>`}</div>
       <span>Created</span><span style="color:var(--text-2)">${e(dateTime(task.created_at))}</span>
     </div>
-    <div class="notes-head">Notes<span class="spacer"></span>${S.pending?.id === task.id && S.pending.notes !== undefined ? `<span class="unsaved">Unsaved</span>` : ""}
-      <button class="btn ghost small" data-action="toggle-notes">${S.editingNotes ? "Done" : "Edit"}</button></div>
-    ${S.editingNotes ? `<textarea class="field notes-edit" data-notes spellcheck="true">${e(notes)}</textarea>` : `<div class="notes-view md" data-notes-view>${renderMarkdown(notes)}</div>`}`;
+    <div class="notes-head">Notes<span class="spacer"></span>${S.pending?.id === task.id && S.pending.notes !== undefined ? `<span class="unsaved">Unsaved</span>` : ""}</div>
+    <div class="notes-editor" data-notes></div>`;
   panel.innerHTML = `
     <div class="panel-head">${kindIcon(task.kind, 13)}<span>${e(taskKey(task))}</span>${archived ? `<span class="chip">Archived</span>` : ""}<span class="spacer"></span>
       <button class="btn ghost icon small" data-action="pin-task" title="${pinned ? "Unpin" : "Pin to sidebar"}" style="${pinned ? "color:var(--accent)" : ""}">${ICON.pin}</button>
@@ -967,6 +967,17 @@ function renderPanel() {
     <textarea class="panel-title" data-title rows="1" spellcheck="true">${e(title)}</textarea>
     <div class="tabs"><button class="${S.panelTab === "details" ? "on" : ""}" data-tab="details">Details</button><button class="${S.panelTab === "history" ? "on" : ""}" data-tab="history">History</button></div>
     <div class="panel-body">${S.panelTab === "details" ? details : `<ul class="history"><li style="color:var(--text-3)">Loading…</li></ul>`}</div>`;
+  S.notesView?.destroy();
+  S.notesView = null;
+  const notesBox = $("#panel [data-notes]");
+  if (notesBox) {
+    S.notesView = notesEditor(notesBox, notes, {
+      onChange: (text) => editText("notes", text),
+      onBlur: () => flushPending(),
+      openLink: (url) => invoke("open_link", { url }).catch((error) => toast(String(error), true)),
+      copy: (text) => navigator.clipboard.writeText(text).then(() => toast("Copied.")),
+    });
+  }
   growTitle();
   if (S.panelTab === "history") loadHistory(task.id);
 }
@@ -1001,7 +1012,6 @@ async function selectTask(id, { focusTitle = false } = {}) {
   if (S.selectedId !== id) {
     await flushPending();
     S.selectedId = id;
-    S.editingNotes = false;
   }
   renderSidebar();
   markSelection();
@@ -1668,7 +1678,6 @@ async function runAction(action, target, event) {
     case "lane-add": return inlineAdd(target.closest("[data-lane]"));
     case "task-menu": return taskMenu(target.closest("button"), id);
     case "pin-task": return togglePin("task", id);
-    case "toggle-notes": return toggleNotes();
     case "clear-due": return updateTask(id, { due_date: null });
     case "pin-module": return togglePin("module", target.closest("[data-module-row]").dataset.moduleRow);
     case "delete-module": {
@@ -1789,24 +1798,6 @@ async function panelClick(target) {
     replaceTask(saved);
     return render();
   }
-  const check = target.closest("input[type=checkbox][data-line]");
-  if (check) {
-    const task = taskById(S.selectedId);
-    const notes = toggleCheck(S.pending?.notes ?? task.notes, Number(check.dataset.line));
-    return updateTask(task.id, { notes });
-  }
-  if (target.closest("[data-notes-view]") && !window.getSelection().toString()) return toggleNotes(true);
-}
-
-function toggleNotes(on = !S.editingNotes) {
-  if (!on) flushPending();
-  S.editingNotes = on;
-  renderPanel();
-  if (on) {
-    const area = $("#panel [data-notes]");
-    area?.focus();
-    area?.setSelectionRange(area.value.length, area.value.length);
-  }
 }
 
 function swatchClick(swatch) {
@@ -1834,8 +1825,6 @@ document.addEventListener("input", (event) => {
   if (target.matches("#panel [data-title]")) {
     editText("title", target.value.replace(/\n/g, " "));
     growTitle();
-  } else if (target.matches("#panel [data-notes]")) {
-    editText("notes", target.value);
   } else if (target.matches("[data-project-field=theme_intensity]")) {
     document.documentElement.style.setProperty("--theme-strength", String(target.value / 100));
   }
@@ -1926,14 +1915,7 @@ document.addEventListener("submit", async (event) => {
 });
 
 document.addEventListener("focusout", (event) => {
-  if (event.target.matches("#panel [data-title], #panel [data-notes]")) {
-    flushPending().then(() => {
-      if (event.target.matches("[data-notes]") && !$("#panel")?.contains(event.relatedTarget)) {
-        S.editingNotes = false;
-        renderPanel();
-      }
-    });
-  }
+  if (event.target.matches("#panel [data-title]")) flushPending();
 });
 
 document.addEventListener("contextmenu", (event) => {
@@ -1973,17 +1955,6 @@ document.addEventListener("keydown", (event) => {
   }
   if (!$("#overlay").hidden) return;
 
-  // Notes: Ctrl+B and Ctrl+I wrap the selection.
-  if (ctrl && (key === "b" || key === "i") && event.target.matches("#panel [data-notes]")) {
-    event.preventDefault();
-    const area = event.target;
-    const mark = key === "b" ? "**" : "*";
-    const { selectionStart: start, selectionEnd: end, value } = area;
-    area.setRangeText(mark + value.slice(start, end) + mark, start, end, "end");
-    if (start === end) area.setSelectionRange(start + mark.length, start + mark.length);
-    editText("notes", area.value);
-    return;
-  }
   if (key === "Enter" && !event.shiftKey && event.target.matches("#panel [data-title]")) {
     event.preventDefault();
     event.target.blur();
@@ -2002,7 +1973,7 @@ document.addEventListener("keydown", (event) => {
     [ctrl && event.altKey && key === "ArrowRight", () => stepProject(1)],
     [ctrl && event.altKey && key === "ArrowLeft", () => stepProject(-1)],
     [ctrl && !event.altKey && /^[1-9]$/.test(key), () => openProject(S.projects[Number(key) - 1]?.id)],
-    [ctrl && key === "Enter" && id && !event.target.matches("[data-notes]"), () => markDone(id)],
+    [ctrl && key === "Enter" && id && !event.target.closest("[data-notes]"), () => markDone(id)],
     [ctrl && key === "]" && id, () => moveTaskBy(id, 1)],
     [ctrl && key === "[" && id, () => moveTaskBy(id, -1)],
     [ctrl && event.shiftKey && key.toLowerCase() === "a" && id && !typing, () => archiveTask(id)],

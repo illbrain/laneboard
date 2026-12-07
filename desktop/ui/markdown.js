@@ -41,7 +41,7 @@ function inline(text) {
 
 const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(?:\[( |x|X)\]\s+)?(.*)$/;
 
-/** Renders `markdown` to HTML. Checkboxes carry `data-line`, the line to toggle with `toggleCheck`. */
+/** Renders `markdown` to HTML (release notes in the update notice; notes use notes-editor.js). */
 export function renderMarkdown(markdown, depth = 0) {
   const lines = String(markdown ?? "").replace(/\r\n?/g, "\n").split("\n");
   const out = [];
@@ -112,13 +112,4 @@ export function renderMarkdown(markdown, depth = 0) {
   }
   flush();
   return out.join("");
-}
-
-/** The notes with the checkbox on line `index` ticked or cleared. */
-export function toggleCheck(markdown, index) {
-  const lines = String(markdown).replace(/\r\n?/g, "\n").split("\n");
-  const line = lines[index];
-  if (line === undefined) return markdown;
-  lines[index] = line.replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[( |x|X)\]/, (_, bullet, mark) => `${bullet}[${mark === " " ? "x" : " "}]`);
-  return lines.join("\n");
 }

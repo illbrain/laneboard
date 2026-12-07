@@ -44,16 +44,36 @@ await page.keyboard.press("Enter");
 await page.waitForTimeout(300);
 check("title saved", cli("show", "OB-4").title === "Markdown preview in notes");
 
-// Notes with a checklist, saved after the 2 s pause; then the checkbox ticks in the view.
-await page.click("[data-action=toggle-notes]");
-await page.fill("#panel [data-notes]", "## Plan\n- [ ] first\n- [x] second\n\nSee **bold** and [site](https://example.com).");
+// Notes edit in place (live preview): typed as Markdown, saved after the 2 s pause; lines
+// without the cursor show formatted, and their checkboxes tick with a click.
+const notes = "#panel .notes-editor .cm-content";
+await page.click(notes);
+await page.keyboard.press("Control+A");
+await page.keyboard.insertText("## Plan\n- [ ] first\n- [x] second\n\nSee **bold** and [site](https://example.com).");
 await page.waitForTimeout(2400);
-check("notes saved after pause", cli("show", "OB-4").notes.includes("- [ ] first"));
-await page.click("[data-action=toggle-notes]");
-await page.waitForSelector("[data-notes-view] h2");
-await page.click('[data-notes-view] input[data-line="1"]');
-await page.waitForTimeout(300);
+check("notes saved after pause", cli("show", "OB-4").notes.startsWith("## Plan\n- [ ] first"));
+const shown = async (selector) => page.locator(`#panel .notes-editor ${selector}`).first().innerText().catch(() => "");
+check("the cursor's line shows Markdown", (await shown(".cm-link-source")).includes("(https://example.com)"));
+await page.click("#panel .panel-head");
+check("other lines show formatted", (await shown(".cm-h2")) === "Plan" && (await shown(".cm-link")) === "site" && (await shown(".cm-strong")) === "bold");
+await page.click("#panel .notes-editor .cm-check >> nth=0");
+await page.waitForTimeout(2400);
 check("checkbox toggled", cli("show", "OB-4").notes.includes("- [x] first"));
+// Return continues a list; Ctrl+B wraps; Ctrl+Z undoes.
+await page.click(notes);
+await page.keyboard.press("Control+End");
+await page.keyboard.insertText("\n- [ ] third");
+await page.keyboard.press("Enter");
+await page.keyboard.insertText("fourth ");
+await page.keyboard.press("Control+B");
+await page.keyboard.insertText("now");
+await page.waitForTimeout(700); // edits closer together undo as one
+await page.keyboard.press("Control+End");
+await page.keyboard.insertText(" oops");
+await page.keyboard.press("Control+Z");
+await page.click("#panel .panel-head");
+await page.waitForTimeout(300);
+check("lists continue, Ctrl+B and undo work", cli("show", "OB-4").notes.endsWith("- [ ] third\n- [ ] fourth **now**"));
 await page.screenshot({ path: `${out}/notes.png` });
 
 // History shows the edits.
