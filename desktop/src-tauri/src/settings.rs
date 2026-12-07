@@ -15,8 +15,8 @@ pub struct Settings {
     pub automatic_backups: bool,
     /// Ask GitHub for a newer release when the app starts (#6).
     pub check_for_updates: bool,
-    /// Windows 11's Mica behind the window (#5); Windows 10 ignores it.
-    pub mica: bool,
+    /// The material behind the window on Windows 11 (#5, #25); Windows 10 ignores it.
+    pub backdrop: Backdrop,
     /// The folder Laneboard put on the user PATH, to find its entry again if the exe moves. Only
     /// `set_terminal_command` changes it.
     pub terminal_folder: Option<String>,
@@ -24,6 +24,19 @@ pub struct Settings {
     /// once a day; and the version the user chose to skip. Rust keeps both.
     pub last_update_check: Option<u64>,
     pub skipped_version: Option<String>,
+}
+
+/// Windows 11's window materials. Mica tints with the desktop's colors and dims when the window
+/// loses focus; Mica Alt (`tabbed`) tints more strongly; Acrylic is a see-through blur.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Backdrop {
+    None,
+    Tabbed,
+    Acrylic,
+    // The default, and what an unknown value (from a later version) reads as.
+    #[serde(other)]
+    Mica,
 }
 
 impl Settings {
@@ -43,7 +56,7 @@ impl Default for Settings {
         Self {
             automatic_backups: true,
             check_for_updates: true,
-            mica: true,
+            backdrop: Backdrop::Mica,
             terminal_folder: None,
             last_update_check: None,
             skipped_version: None,
@@ -85,6 +98,15 @@ impl SettingsFile {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unknown_backdrop_reads_as_mica() {
+        let settings: Settings = serde_json::from_str(r#"{"backdrop":"glass","check_for_updates":false}"#).unwrap();
+        assert_eq!(settings.backdrop, Backdrop::Mica);
+        assert!(!settings.check_for_updates);
+        let settings: Settings = serde_json::from_str(r#"{"backdrop":"tabbed"}"#).unwrap();
+        assert_eq!(settings.backdrop, Backdrop::Tabbed);
+    }
+
     use super::*;
 
     #[test]

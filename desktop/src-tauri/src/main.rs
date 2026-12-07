@@ -83,8 +83,8 @@ fn main() {
             let config = app.config().app.windows.first().cloned().unwrap_or_default();
             let supported = backdrop::supported();
             let mut window = tauri::WebviewWindowBuilder::from_config(app, &config)?.transparent(supported);
-            if supported && settings.get().mica {
-                window = window.effects(backdrop::mica());
+            if supported && let Some(effects) = backdrop::effects(settings.get().backdrop) {
+                window = window.effects(effects);
             }
             window.build()?;
             watch_store(app.handle().clone(), store, settings);
