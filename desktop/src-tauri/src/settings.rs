@@ -15,6 +15,8 @@ pub struct Settings {
     pub automatic_backups: bool,
     /// Ask GitHub for a newer release when the app starts (#6).
     pub check_for_updates: bool,
+    /// Windows 11's Mica behind the window (#5); Windows 10 ignores it.
+    pub mica: bool,
     /// The folder Laneboard put on the user PATH, to find its entry again if the exe moves. Only
     /// `set_terminal_command` changes it.
     pub terminal_folder: Option<String>,
@@ -41,6 +43,7 @@ impl Default for Settings {
         Self {
             automatic_backups: true,
             check_for_updates: true,
+            mica: true,
             terminal_folder: None,
             last_update_check: None,
             skipped_version: None,

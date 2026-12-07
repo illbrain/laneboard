@@ -41,7 +41,8 @@ time Laneboard starts; the old folder stays as it was.
 - **Projects as spaces.** The sidebar shows one project at a time: Overview, Work items, Modules,
   Labels, then pins and folding sections. Switch with Ctrl+1–9 or Ctrl+Alt+← and →.
 - **Themes.** Each project tints the window with up to three colors; the sidebar can follow
-  Windows or stay light or dark.
+  Windows or stay light or dark. On Windows 11 it all sits on Mica, like Explorer and Settings
+  (Settings › Appearance turns it off).
 - **Notes in Markdown:** headings, lists, checklists you tick in place, quotes, code, links.
 - **Ctrl+K** searches every project and runs any command.
 - **Export and import** as JSON, one project or all.

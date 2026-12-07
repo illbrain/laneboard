@@ -98,9 +98,15 @@ pub fn get_settings(state: tauri::State<'_, AppState>) -> Settings {
 }
 
 #[tauri::command]
-pub fn set_settings(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
+pub fn set_settings(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, AppState>,
+    settings: Settings,
+) -> Result<Settings, String> {
     // The PATH entry and the update state are Rust's: the window can't change them.
-    state.settings.set(settings.keeping_rust_fields(state.settings.get()))
+    let saved = state.settings.set(settings.keeping_rust_fields(state.settings.get()))?;
+    crate::backdrop::apply(&window, saved.mica);
+    Ok(saved)
 }
 
 #[derive(Serialize)]
@@ -176,12 +182,19 @@ pub struct StoreInfo {
     version: &'static str,
     /// This executable, for the agent setup line (`claude mcp add laneboard -- <exe> mcp`).
     exe: String,
+    /// Whether Windows can show Mica (Windows 11).
+    mica_supported: bool,
 }
 
 #[tauri::command]
 pub fn store_info(state: tauri::State<'_, AppState>) -> StoreInfo {
     let exe = std::env::current_exe().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
-    StoreInfo { path: state.store_path.to_string_lossy().into_owned(), version: env!("CARGO_PKG_VERSION"), exe }
+    StoreInfo {
+        path: state.store_path.to_string_lossy().into_owned(),
+        version: env!("CARGO_PKG_VERSION"),
+        exe,
+        mica_supported: crate::backdrop::supported(),
+    }
 }
 
 // Files are chosen in Rust's own dialogs, never named by the window: a script in the window can't

@@ -7,6 +7,7 @@
 // console it was started from (see `attach_console`).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod backdrop;
 mod commands;
 mod dispatch;
 mod settings;
@@ -78,6 +79,14 @@ fn main() {
             commands::install_update,
         ])
         .setup(move |app| {
+            // Made here rather than from the config: transparent only where Mica can fill it.
+            let config = app.config().app.windows.first().cloned().unwrap_or_default();
+            let supported = backdrop::supported();
+            let mut window = tauri::WebviewWindowBuilder::from_config(app, &config)?.transparent(supported);
+            if supported && settings.get().mica {
+                window = window.effects(backdrop::mica());
+            }
+            window.build()?;
             watch_store(app.handle().clone(), store, settings);
             Ok(())
         })
