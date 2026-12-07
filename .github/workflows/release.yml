@@ -75,13 +75,19 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ needs.sign.result == 'success' }}
         run: |
           version="${GITHUB_REF_NAME#v}"
           zip "Laneboard-$version-windows.zip" Laneboard.exe
           # The app checks its update against this before replacing itself.
           sha256sum Laneboard.exe > Laneboard.exe.sha256
+          if [[ "$SIGNED" == true ]]; then
+            notes="[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/main/CODE_SIGNING.md)"
+          else
+            notes="Laneboard.exe is not signed yet; see [how to start it](https://github.com/$GITHUB_REPOSITORY#install)."
+          fi
           prerelease=()
           [[ "$version" == *-* ]] && prerelease=(--prerelease)
           gh release create "$GITHUB_REF_NAME" Laneboard.exe Laneboard.exe.sha256 "Laneboard-$version-windows.zip" \
             --repo "$GITHUB_REPOSITORY" --title "Laneboard $version" --generate-notes --verify-tag "${prerelease[@]}" \
-            --notes "[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/main/CODE_SIGNING.md)"
+            --notes "$notes"

@@ -1,5 +1,10 @@
 # Code signing policy
 
+> **Status:** releases are not signed yet. SignPath Foundation turned down the first application
+> because the project is new; it will apply again once Laneboard is more widely used
+> ([#7](https://github.com/illbrain/laneboard/issues/7)). This policy is what applies from the
+> first signed release on.
+
 Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
 [SignPath Foundation](https://signpath.org/).
 
