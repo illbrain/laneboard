@@ -10,7 +10,7 @@ A small project manager for one person, on your PC, with room for your AI agents
 <p align="center">
   <a href="https://github.com/illbrain/laneboard/releases/latest">Download</a> ·
   <a href="#build-from-source">Build from source</a> ·
-  <a href="CODE_SIGNING.md">Code signing policy</a>
+  <a href="#code-signing">Code signing</a>
 </p>
 
 <p align="center">
@@ -66,6 +66,17 @@ sent; turn it off in Settings › General). When there's a new one, *Update and 
 it, checks it against the release's SHA-256, and replaces the exe where it is. Your data stays,
 and is backed up before a new version changes its format.
 
+**Not signed yet:** `Laneboard.exe` has no code signature for now (see
+[Code signing](#code-signing)), so Windows may stop it the first time:
+
+- *Windows protected your PC* (SmartScreen): click **More info**, then **Run anyway**. Or before
+  starting it, right-click the file › **Properties**, tick **Unblock**, and click **OK**.
+- *Smart App Control* blocks apps it doesn't know that have no signature, and it has no exceptions
+  for single apps. While it is on, Laneboard can't start; you can turn it off in Windows Security ›
+  App & browser control.
+
+Updates through *Update and restart* don't ask again.
+
 ## Agents
 
 Started with arguments, `Laneboard.exe` is the `laneboard` command (it prints JSON):
@@ -120,12 +131,16 @@ people and agents alike.
 | Arrow keys | Move the selection |
 | Ctrl+B / Ctrl+I | Bold / italic in notes |
 
-## Code signing policy
+## Code signing
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
-[SignPath Foundation](https://signpath.org/). Who builds, reviews, and approves what gets signed,
-and what Laneboard sends over the network (only the update check, which you can turn off):
-[CODE_SIGNING.md](CODE_SIGNING.md).
+Releases aren't signed yet. Free signing for open source through
+[SignPath Foundation](https://signpath.org/) is meant for projects that are already widely used,
+so Laneboard will apply again later ([#7](https://github.com/illbrain/laneboard/issues/7)); the
+release workflow is ready for it. Until then, each release lists the SHA-256 of `Laneboard.exe`
+(`Laneboard.exe.sha256`), and the app checks every update against it.
+
+Who builds, reviews, and will approve what gets signed, and what Laneboard sends over the network
+(only the update check, which you can turn off): [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## License
 
