@@ -272,6 +272,12 @@ function applyTheme() {
   document.title = p ? `${p.name} – Laneboard` : "Laneboard";
 }
 
+// With Mica on (Windows 11), Rust puts the material behind the window and the page leaves its
+// background see-through; elsewhere the page paints its own.
+function applyBackdrop() {
+  document.documentElement.classList.toggle("mica", Boolean(S.info?.mica_supported) && (S.settings?.mica ?? true));
+}
+
 function renderSidebar() {
   const p = project();
   const page = $("#sidebar-page");
@@ -621,6 +627,7 @@ function renderAppSettings(page) {
       ${settingRow("Theme", "", prefSelect("theme", [["system", "Follow Windows"], ["light", "Light"], ["dark", "Dark"]]))}
       ${settingRow("Accent color", "Buttons, selection, and links.", prefSelect("accent", [["project", "Each project's color"], ...Object.keys(COLORS).map((c) => [c, c[0].toUpperCase() + c.slice(1)])]))}
       ${settingRow("Cards", "", prefSelect("density", [["comfortable", "Comfortable"], ["compact", "Compact"]]))}
+      ${settingRow("Mica background", S.info?.mica_supported ? "Windows 11's material behind the sidebar: your desktop's colors show faintly through." : "Needs Windows 11.", `<input type="checkbox" class="toggle" data-setting="mica"${S.info?.mica_supported && (S.settings?.mica ?? true) ? " checked" : ""}${S.info?.mica_supported ? "" : " disabled"}>`)}
     </div>
     <p style="color:var(--text-3);font-size:13px">Each project's own colors, gradient, and sidebar look are in its Project settings.</p>`;
   } else if (tab === "board") {
@@ -1849,6 +1856,7 @@ document.addEventListener("change", async (event) => {
     const settings = { ...(S.settings ?? {}), [target.dataset.setting]: target.checked };
     try {
       S.settings = await invoke("set_settings", { settings });
+      applyBackdrop();
     } catch (error) {
       toast(String(error), true);
       target.checked = !target.checked;
@@ -2121,6 +2129,7 @@ $("#sidebar-edge").addEventListener("pointerdown", (event) => {
   if (width) document.documentElement.style.setProperty("--sidebar-width", `${width}px`);
   S.info = await invoke("store_info");
   S.settings = await invoke("get_settings").catch(() => null);
+  applyBackdrop();
   if (P.launch !== "last") S.view = P.launch;
   await reload();
   // Another connection (the command, an agent over MCP) changed the data: show it.

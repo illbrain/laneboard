@@ -148,7 +148,9 @@ fn invoke(
             let inner = args.get("args").and_then(Value::as_object).cloned().unwrap_or_default();
             dispatch::call(store, &method, &dispatch::Args::new(inner))
         }
-        "store_info" => Ok(json!({ "path": store_path, "version": "preview", "exe": "C:\\Tools\\Laneboard.exe" })),
+        "store_info" => Ok(
+            json!({ "path": store_path, "version": "preview", "exe": "C:\\Tools\\Laneboard.exe", "mica_supported": false }),
+        ),
         "__data_version" => dispatch::reply(store.data_version()),
         "export_file" => {
             let json = match args.get("projectId").and_then(Value::as_str) {
