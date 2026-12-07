@@ -74,6 +74,23 @@ await page.keyboard.press("Control+Z");
 await page.click("#panel .panel-head");
 await page.waitForTimeout(300);
 check("lists continue, Ctrl+B and undo work", cli("show", "OB-4").notes.endsWith("- [ ] third\n- [ ] fourth **now**"));
+// The formatting bar turns the cursor's line into a checklist item, a bullet, and back.
+await page.click(notes);
+await page.keyboard.press("Control+End");
+await page.keyboard.insertText("\n\nBuy milk");
+await page.click("#panel [data-format=checklist]");
+const lastLine = async () => (await page.evaluate(async () => {
+  const { EditorView } = await import("./vendor/codemirror.js");
+  return EditorView.findFromDOM(document.querySelector("#panel .notes-editor")).state.doc.toString();
+})).split("\n").at(-1);
+const checklist = await lastLine();
+await page.click("#panel [data-format=list]");
+const bullet = await lastLine();
+await page.keyboard.press("Control+Shift+9");
+const again = await lastLine();
+await page.click("#panel [data-format=checklist]");
+check("the bar makes checklists and lists", checklist === "- [ ] Buy milk" && bullet === "- Buy milk" && again === "- [ ] Buy milk" && (await lastLine()) === "Buy milk");
+await page.click("#panel .panel-head");
 await page.screenshot({ path: `${out}/notes.png` });
 
 // History shows the edits.

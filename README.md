@@ -44,7 +44,8 @@ time Laneboard starts; the old folder stays as it was.
   Windows or stay light or dark. On Windows 11 it all sits on Mica, like Explorer and Settings
   (Settings › Appearance turns it off).
 - **Notes in Markdown, formatted as you type:** the line you're on shows its Markdown, the rest
-  shows formatted. Headings, lists, checklists you tick in place, quotes, code, links.
+  shows formatted. Headings, lists, checklists you tick in place, quotes, code, links, and a
+  small bar to make them without typing the Markdown.
 - **Ctrl+K** searches every project and runs any command.
 - **Export and import** as JSON, one project or all.
 - **Automatic backups** every day and before every import, restore, and upgrade: the last week,
@@ -132,6 +133,7 @@ people and agents alike.
 | Ctrl+Shift+A | Archive |
 | Arrow keys | Move the selection |
 | Ctrl+B / Ctrl+I | Bold / italic in notes |
+| Ctrl+Shift+8 / Ctrl+Shift+9 | List / checklist in notes |
 
 ## Code signing
 
