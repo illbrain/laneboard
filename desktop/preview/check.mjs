@@ -140,7 +140,7 @@ await page.check('[data-pref="showBacklog"]');
 await page.click("[data-settings-tab=appearance]");
 await page.selectOption('[data-pref="theme"]', "dark");
 check("Settings switches to dark", (await page.getAttribute("html", "data-theme")) === "dark");
-check("Mica waits for Windows 11", await page.isDisabled('[data-setting="mica"]') && !(await page.evaluate(() => document.documentElement.classList.contains("mica"))));
+check("Mica waits for Windows 11", await page.isDisabled('[data-setting="backdrop"]') && !(await page.evaluate(() => document.documentElement.classList.contains("mica"))));
 await page.selectOption('[data-pref="theme"]', "system");
 await page.click("[data-settings-tab=data]");
 await page.uncheck('[data-setting="automatic_backups"]');

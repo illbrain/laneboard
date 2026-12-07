@@ -1,10 +1,12 @@
-//! Windows 11's Mica material behind the window (#5): the desktop's colors show faintly through
-//! the sidebar and around the page, like in Explorer and Settings, and dim when the window loses
-//! focus. Windows 10 has no Mica, so there the window stays opaque and the page paints its usual
-//! solid themed background.
+//! Windows 11's materials behind the window (#5, #25): Mica (the desktop's colors, faintly, like
+//! Explorer and Settings; dims when the window loses focus), Mica Alt, or Acrylic (a see-through
+//! blur). Windows 10 has none of them here, so there the window stays opaque and the page paints
+//! its usual solid themed background.
 
 use tauri::utils::config::WindowEffectsConfig;
 use tauri::window::{Effect, EffectsBuilder};
+
+use crate::settings::Backdrop;
 
 /// The first Windows 11 build (21H2). Mica there and in later builds; `apply_mica` picks the
 /// right call for each.
@@ -16,15 +18,25 @@ pub fn supported() -> bool {
     windows_build().is_some_and(|build| build >= FIRST_MICA_BUILD)
 }
 
-pub fn mica() -> WindowEffectsConfig {
-    EffectsBuilder::new().effect(Effect::Mica).build()
+pub fn effects(backdrop: Backdrop) -> Option<WindowEffectsConfig> {
+    let effect = match backdrop {
+        Backdrop::None => return None,
+        Backdrop::Mica => Effect::Mica,
+        Backdrop::Tabbed => Effect::Tabbed,
+        Backdrop::Acrylic => Effect::Acrylic,
+    };
+    Some(EffectsBuilder::new().effect(effect).build())
 }
 
-/// Turns Mica on or off for a window made transparent at start; does nothing where it isn't
+/// Puts `backdrop` behind a window made transparent at start; does nothing where it isn't
 /// supported.
-pub fn apply(window: &tauri::WebviewWindow, on: bool) {
+pub fn apply(window: &tauri::WebviewWindow, backdrop: Backdrop) {
     if supported() {
-        let _ = window.set_effects(on.then(mica));
+        // Clear first: Windows keeps the old material when switching straight to another.
+        let _ = window.set_effects(None);
+        if let Some(effects) = effects(backdrop) {
+            let _ = window.set_effects(effects);
+        }
     }
 }
 

@@ -105,7 +105,7 @@ pub fn set_settings(
 ) -> Result<Settings, String> {
     // The PATH entry and the update state are Rust's: the window can't change them.
     let saved = state.settings.set(settings.keeping_rust_fields(state.settings.get()))?;
-    crate::backdrop::apply(&window, saved.mica);
+    crate::backdrop::apply(&window, saved.backdrop);
     Ok(saved)
 }
 
