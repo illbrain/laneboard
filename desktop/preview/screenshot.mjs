@@ -103,7 +103,7 @@ for (const scheme of ["light", "dark"]) {
   await page.reload();
   await page.waitForSelector(".card");
   await page.click(`.card[data-task="${selected.id}"]`);
-  await page.waitForSelector("#panel [data-notes-view] li");
+  await page.waitForSelector("#panel .notes-editor .cm-check");
   await page.mouse.move(0, 0);
   await page.screenshot({ path: `${root}docs/screenshot-${scheme}.png` });
   await page.close();

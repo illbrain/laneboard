@@ -1,0 +1,17 @@
+{
+  "name": "laneboard-codemirror",
+  "private": true,
+  "description": "Builds desktop/ui/vendor/codemirror.js, the one file of CodeMirror the notes editor uses, and its licenses. Not part of the app: run `npm ci && npm run build` after changing a version, and commit the result.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@codemirror/commands": "^6",
+    "@codemirror/language": "^6",
+    "@codemirror/state": "^6",
+    "@codemirror/view": "^6",
+    "@lezer/markdown": "^1",
+    "esbuild": "^0"
+  }
+}

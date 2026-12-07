@@ -10,6 +10,13 @@ updates:
       rust-minor:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    directory: /desktop/vendor/codemirror
+    schedule: { interval: weekly, day: monday }
+    labels: [dependencies]
+    groups:
+      codemirror:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }
