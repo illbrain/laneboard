@@ -279,9 +279,62 @@ function wrap(before, after = before) {
         range: EditorSelection.range(range.from + before.length, range.to + before.length),
       })),
     );
+    view.focus();
     return true;
   };
 }
+
+// What a line starts with: indent, then a heading mark, a checklist item, a bullet, or a number.
+const PREFIX = /^(\s*)(#{1,6}\s+|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)?/;
+
+/**
+ * Starts every line the selection touches with `mark` ("## ", "- ", "- [ ] "), replacing a
+ * heading, bullet, number, or checkbox it had; when all of them already have it, takes it off.
+ */
+function linePrefix(mark, kind) {
+  return (view) => {
+    const { state } = view;
+    const lines = [];
+    for (const range of state.selection.ranges) {
+      for (let pos = range.from; pos <= range.to; ) {
+        const l = state.doc.lineAt(pos);
+        if (!lines.some((seen) => seen.from === l.from)) lines.push(l);
+        pos = l.to + 1;
+      }
+    }
+    const has = (text) => kind.test(text.slice(PREFIX.exec(text)[1].length));
+    const off = lines.every((l) => has(l.text));
+    const changes = lines.map((l) => {
+      const [whole, indent] = PREFIX.exec(l.text);
+      // Blank lines in a selection of several stay blank.
+      if (!off && lines.length > 1 && !l.text.trim()) return { from: l.from, insert: "" };
+      return { from: l.from + indent.length, to: l.from + whole.length, insert: off ? "" : mark };
+    });
+    view.dispatch(state.update({ changes, scrollIntoView: true }));
+    view.focus();
+    return true;
+  };
+}
+
+/** The editor's formatting commands, for the bar above it and its keys. */
+export const format = {
+  heading: linePrefix("## ", /^#{1,6}\s/),
+  bold: wrap("**"),
+  italic: wrap("*"),
+  code: wrap("`"),
+  list: linePrefix("- ", /^[-*+]\s+(?!\[[ xX]\])/),
+  checklist: linePrefix("- [ ] ", /^[-*+]\s+\[[ xX]\]/),
+  link: (view) => {
+    // [selection](https://), with the address selected to type over.
+    const range = view.state.selection.main;
+    const label = view.state.sliceDoc(range.from, range.to) || "link";
+    const insert = `[${label}](https://)`;
+    const start = range.from + label.length + 3;
+    view.dispatch({ changes: { from: range.from, to: range.to, insert }, selection: { anchor: start, head: start + 8 } });
+    view.focus();
+    return true;
+  },
+};
 
 const LIST_LINE = /^(\s*)([-*+]|(\d+)([.)]))(\s+)(\[[ xX]\]\s+)?(.*)$/;
 
@@ -326,8 +379,10 @@ export function notesEditor(parent, text, { onChange, onBlur, openLink, copy, la
       extensions: [
         history(),
         keymap.of([
-          { key: "Mod-b", run: wrap("**") },
-          { key: "Mod-i", run: wrap("*") },
+          { key: "Mod-b", run: format.bold },
+          { key: "Mod-i", run: format.italic },
+          { key: "Mod-Shift-8", run: format.list },
+          { key: "Mod-Shift-9", run: format.checklist },
           { key: "Enter", run: continueList },
           ...defaultKeymap,
           ...historyKeymap,

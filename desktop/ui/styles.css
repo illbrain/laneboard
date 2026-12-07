@@ -266,6 +266,9 @@ div.field-row > .btn { justify-self: start; }
 .label-pick.on { opacity: 1; border-color: var(--text-3); }
 .notes-head { display: flex; align-items: center; gap: 6px; margin: 16px 0 6px; font-weight: 600; font-size: 13px; }
 .notes-head .spacer { flex: 1; }
+.format-bar { display: flex; gap: 1px; margin-right: -4px; }
+.format-bar .btn { width: 26px; height: 24px; padding: 0; justify-content: center; color: var(--text-2); font-size: 13px; }
+.format-bar .btn:hover { color: var(--text); }
 /* The notes editor (notes-editor.js): formatted like .md, with the cursor's line as Markdown. */
 .notes-editor { min-height: 120px; border-radius: 6px; margin: 0 -4px; }
 .notes-editor .cm-editor { min-height: 120px; border-radius: 6px; }

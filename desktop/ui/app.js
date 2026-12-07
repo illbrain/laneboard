@@ -2,7 +2,7 @@
 // sends every change through `store` (see src-tauri/src/commands.rs), then shows what came back.
 
 import { escapeHtml as e, renderMarkdown } from "./markdown.js";
-import { notesEditor } from "./notes-editor.js";
+import { format, notesEditor } from "./notes-editor.js";
 import { EMOJI, EMOJI_GROUPS } from "./emoji.js";
 
 const tauri = window.__TAURI__;
@@ -957,7 +957,8 @@ function renderPanel() {
       <span>Labels</span><div class="label-picks">${S.labels.map((l) => `<span class="chip label-pick${task.label_ids.includes(l.id) ? " on" : ""}" data-toggle-label="${e(l.id)}"><span class="dot" style="background:${colorOf(l.color)}"></span>${e(l.name)}</span>`).join("") || `<span style="color:var(--text-3);font-size:13px">No labels in this project</span>`}</div>
       <span>Created</span><span style="color:var(--text-2)">${e(dateTime(task.created_at))}</span>
     </div>
-    <div class="notes-head">Notes<span class="spacer"></span>${S.pending?.id === task.id && S.pending.notes !== undefined ? `<span class="unsaved">Unsaved</span>` : ""}</div>
+    <div class="notes-head">Notes<span class="spacer"></span>${S.pending?.id === task.id && S.pending.notes !== undefined ? `<span class="unsaved">Unsaved</span>` : ""}
+      <div class="format-bar" role="toolbar" aria-label="Format notes">${FORMAT_BUTTONS.map(([name, title, label]) => `<button class="btn ghost icon small" data-format="${name}" title="${title}" tabindex="-1">${label}</button>`).join("")}</div></div>
     <div class="notes-editor" data-notes></div>`;
   panel.innerHTML = `
     <div class="panel-head">${kindIcon(task.kind, 13)}<span>${e(taskKey(task))}</span>${archived ? `<span class="chip">Archived</span>` : ""}<span class="spacer"></span>
@@ -981,6 +982,17 @@ function renderPanel() {
   growTitle();
   if (S.panelTab === "history") loadHistory(task.id);
 }
+
+// The bar above the notes: [command in notes-editor.js, tooltip, label].
+const FORMAT_BUTTONS = [
+  ["heading", "Heading", "<b>H</b>"],
+  ["bold", "Bold (Ctrl+B)", "<b>B</b>"],
+  ["italic", "Italic (Ctrl+I)", "<i style=\"font-family:Georgia,serif\">I</i>"],
+  ["list", "List (Ctrl+Shift+8)", svg('<path d="M6 4h8M6 8h8M6 12h8"/><circle cx="2.8" cy="4" r=".7" fill="currentColor"/><circle cx="2.8" cy="8" r=".7" fill="currentColor"/><circle cx="2.8" cy="12" r=".7" fill="currentColor"/>')],
+  ["checklist", "Checklist (Ctrl+Shift+9)", svg('<rect x="1.8" y="2.3" width="4" height="4" rx="1"/><path d="m2.6 11.2 1 1 1.8-2.2"/><rect x="1.8" y="9.3" width="4" height="4" rx="1"/><path d="M8 4.3h6M8 11.3h6"/>')],
+  ["code", "Code", svg('<path d="m5.5 4.5-3.5 3.5 3.5 3.5M10.5 4.5l3.5 3.5-3.5 3.5"/>')],
+  ["link", "Link", svg('<path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.8.8"/><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.8-.8"/>')],
+];
 
 function growTitle() {
   const field = $("#panel [data-title]");
@@ -2082,6 +2094,14 @@ function endDrag() {
 }
 
 // ---------------------------------------------------------------- sidebar width
+
+// The notes' formatting bar: mousedown, not click, so the editor keeps its focus and selection.
+document.addEventListener("mousedown", (event) => {
+  const button = event.target.closest?.("[data-format]");
+  if (!button || !S.notesView) return;
+  event.preventDefault();
+  format[button.dataset.format](S.notesView);
+});
 
 $("#sidebar-edge").addEventListener("pointerdown", (event) => {
   const edge = event.currentTarget;
